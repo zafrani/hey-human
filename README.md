@@ -123,13 +123,11 @@ looked carry a blue dot. Drag an alert sideways, or press its **×**, to remove
 just that one; **Clear**
 empties the list. Right-click the icon for a
 shortcut menu: pause or resume sounds, clear all alerts, **Send Test…**, **Settings…**,
-**Setup Check…** and **Quit Hey Human**.
-
-<p align="center"><img src="assets/screenshot-menu.png" alt="The right-click menu on the Hey Human icon" width="820"></p>
-
- Quitting hides the icon until
+**Setup Check…** and **Quit Hey Human**. Quitting hides the icon until
 your next login — sounds keep working without it. The last 200 alerts are kept in
 `history.json`, which survives restarts.
+
+<p align="center"><img src="assets/screenshot-menu.png" alt="The right-click menu on the Hey Human icon" width="820"></p>
 
 ## Settings
 
