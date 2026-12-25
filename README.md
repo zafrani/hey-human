@@ -109,7 +109,8 @@ red if the server is not running.)
 
 Opening the list marks everything as seen; alerts that arrived since you last
 looked carry a blue dot. The **×** on an alert removes just that one; **Clear**
-empties the list. **Quit** hides the bell until
+empties the list. To quit, right-click the bell and
+choose **Quit Hey Human**; that hides the bell until
 your next login — sounds keep working without it. The last 200 alerts are kept in
 `history.json`, which survives restarts.
 

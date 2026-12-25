@@ -262,7 +262,6 @@ struct AlertList: View {
                 Button(action: openSettings) { Image(systemName: "gearshape") }
                     .help("Settings")
                     .accessibilityLabel("Settings")
-                Button("Quit") { NSApp.terminate(nil) }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
@@ -331,7 +330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         installMenu()
 
         statusItem.button?.target = self
-        statusItem.button?.action = #selector(togglePopover)
+        statusItem.button?.action = #selector(statusItemClicked)
+        statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem.button?.imagePosition = .imageLeading
 
         store.$alerts.combineLatest(store.$lastSeen, store.$paused, store.$online)
@@ -373,7 +373,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         button.title = unread > 0 ? "\(unread)" : ""
     }
 
-    @objc private func togglePopover() {
+    /// Left click opens the alert list; right click (or Control-click) shows a menu.
+    @objc private func statusItemClicked() {
+        let event = NSApp.currentEvent
+        if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            showContextMenu()
+        } else {
+            togglePopover()
+        }
+    }
+
+    private func showContextMenu() {
+        popover.performClose(nil)
+        let menu = NSMenu()
+        menu.addItem(withTitle: "Quit Hey Human", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        // Attaching the menu only for this click keeps left click free for the list.
+        statusItem.menu = menu
+        statusItem.button?.performClick(nil)
+        statusItem.menu = nil
+    }
+
+    private func togglePopover() {
         guard let button = statusItem.button else { return }
         if popover.isShown {
             popover.performClose(nil)
