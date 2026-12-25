@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""macalarm - a tiny HTTP server that lets agents make this Mac play a sound
+or speak a message. Standard library only; plays audio with afplay and say.
+
+Endpoints (GET or POST; parameters via query string, JSON body or form body):
+  /notify          sound=<name> (default "done"), optional message=<text to speak>
+  /play/<name>     play one sound
+  /say             message=<text to speak>
+  /sounds          list available sound names
+  /health          liveness check
+
+Optional parameters: volume (0-2, 1 = normal), repeat (1-10), voice, rate (words/min).
+Requests from other machines must carry the token from config.json, as
+"Authorization: Bearer <token>" or "?token=<token>". Localhost needs no token.
+"""
+
+import hmac
+import json
+import queue
+import re
+import secrets
+import socket
+import subprocess
+import sys
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+HERE = Path(__file__).resolve().parent
+CONFIG_PATH = HERE / "config.json"
+SOUNDS_DIR = HERE / "sounds"
+SYSTEM_SOUNDS = Path("/System/Library/Sounds")
+AUDIO_EXTS = {".aiff", ".aif", ".wav", ".mp3", ".m4a", ".caf", ".flac", ".aac"}
+
+MAX_BODY = 64 * 1024
+MAX_MESSAGE = 1000
+MAX_QUEUE = 20
+PLAY_TIMEOUT = 120  # seconds, per sound or spoken message
+
+DEFAULT_CONFIG = {
+    "host": "0.0.0.0",
+    "port": 7777,
+    "token": "",
+    "default_sound": "done",
+    "voice": "",
+    "sounds": {
+        "done": "/System/Library/Sounds/Glass.aiff",
+        "error": {"file": "/System/Library/Sounds/Sosumi.aiff", "repeat": 2},
+        "input": "/System/Library/Sounds/Ping.aiff",
+        "warning": "/System/Library/Sounds/Funk.aiff",
+    },
+}
+
+
+def load_config():
+    """Read config.json, creating it (with a fresh token) on first run."""
+    if not CONFIG_PATH.exists():
+        cfg = dict(DEFAULT_CONFIG, token=secrets.token_urlsafe(18))
+        CONFIG_PATH.write_text(json.dumps(cfg, indent=2) + "\n")
+        CONFIG_PATH.chmod(0o600)
+    cfg = dict(DEFAULT_CONFIG)
+    cfg.update(json.loads(CONFIG_PATH.read_text()))
+    return cfg
+
+
+def scan_dir(directory):
+    if not directory.is_dir():
+        return {}
+    return {
+        p.stem.lower(): {"file": str(p)}
+        for p in sorted(directory.iterdir())
+        if p.suffix.lower() in AUDIO_EXTS
+    }
+
+
+def available_sounds(cfg):
+    """name -> {"file", "volume"?, "repeat"?}. Later sources override earlier:
+    system sounds, then files in sounds/, then config.json entries."""
+    sounds = scan_dir(SYSTEM_SOUNDS)
+    sounds.update(scan_dir(SOUNDS_DIR))
+    for name, spec in cfg.get("sounds", {}).items():
+        if isinstance(spec, str):
+            spec = {"file": spec}
+        path = Path(spec["file"]).expanduser()
+        if not path.is_absolute():
+            path = HERE / path
+        sounds[name.lower()] = dict(spec, file=str(path))
+    return sounds
+
+
+# --- playback: one worker so sounds and speech never overlap -----------------
+
+jobs = queue.Queue(maxsize=MAX_QUEUE)
+
+
+def worker():
+    while True:
+        commands = jobs.get()
+        for argv, stdin in commands:
+            try:
+                subprocess.run(argv, input=stdin, timeout=PLAY_TIMEOUT, check=False)
+            except Exception as exc:  # keep the worker alive whatever happens
+                print(f"playback failed: {argv[0]}: {exc}", file=sys.stderr, flush=True)
+        jobs.task_done()
+
+
+def clamp(value, low, high, default, cast=float):
+    try:
+        return max(low, min(high, cast(value)))
+    except (TypeError, ValueError):
+        return default
+
+
+def build_commands(cfg, sound_name, message, params):
+    """Return (commands, error). Each command is (argv, stdin_bytes_or_None)."""
+    commands = []
+    if sound_name:
+        spec = available_sounds(cfg).get(sound_name.lower())
+        if spec is None:
+            return None, f"unknown sound '{sound_name}' (see /sounds)"
+        if not Path(spec["file"]).is_file():
+            return None, f"sound file missing: {spec['file']}"
+        volume = clamp(params.get("volume", spec.get("volume")), 0, 2, 1.0)
+        repeat = clamp(params.get("repeat", spec.get("repeat")), 1, 10, 1, int)
+        commands += [(["/usr/bin/afplay", "-v", str(volume), spec["file"]], None)] * repeat
+    if message:
+        argv = ["/usr/bin/say"]
+        voice = str(params.get("voice") or cfg.get("voice") or "")
+        if voice:
+            argv += ["-v", voice]
+        if params.get("rate"):
+            argv += ["-r", str(clamp(params["rate"], 80, 400, 180, int))]
+        # Text goes through stdin so it can never be read as a command option.
+        commands.append((argv, str(message)[:MAX_MESSAGE].encode()))
+    if not commands:
+        return None, "nothing to do: give a sound and/or a message"
+    return commands, None
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "macalarm/1.0"
+
+    def log_message(self, fmt, *args):
+        line = re.sub(r"token=[^&\s]*", "token=***", fmt % args)
+        print(f"{self.client_address[0]} {line}", flush=True)
+
+    def reply(self, status, payload):
+        body = (json.dumps(payload, indent=2) + "\n").encode()
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_params(self, url):
+        params = {k: v[-1] for k, v in parse_qs(url.query).items()}
+        length = clamp(self.headers.get("Content-Length"), 0, MAX_BODY + 1, 0, int)
+        if length > MAX_BODY:
+            raise ValueError("request body too large")
+        if length:
+            raw = self.rfile.read(length).decode("utf-8", "replace")
+            ctype = self.headers.get("Content-Type", "")
+            if "json" in ctype or raw.lstrip().startswith("{"):
+                data = json.loads(raw)
+                if not isinstance(data, dict):
+                    raise ValueError("JSON body must be an object")
+                params.update(data)
+            elif "form-urlencoded" in ctype:
+                params.update({k: v[-1] for k, v in parse_qs(raw).items()})
+            else:
+                params.setdefault("message", raw.strip())  # plain text body = message
+        return params
+
+    def authorized(self, cfg, params):
+        if self.client_address[0] in ("127.0.0.1", "::1"):
+            return True
+        token = cfg.get("token") or ""
+        if not token:
+            return True  # token deliberately blanked in config.json
+        given = str(params.get("token") or "")
+        auth = self.headers.get("Authorization", "")
+        if auth.lower().startswith("bearer "):
+            given = auth[7:].strip()
+        return hmac.compare_digest(given.encode(), token.encode())
+
+    def handle_request(self):
+        url = urlparse(self.path)
+        parts = [unquote(p) for p in url.path.split("/") if p]
+        route = parts[0].lower() if parts else ""
+
+        if route == "health":
+            return self.reply(200, {"ok": True})
+        try:
+            cfg = load_config()
+            params = self.read_params(url)
+        except (ValueError, OSError) as exc:
+            return self.reply(400, {"ok": False, "error": str(exc)})
+        if not self.authorized(cfg, params):
+            return self.reply(401, {"ok": False, "error": "missing or wrong token"})
+
+        if route in ("", "sounds"):
+            return self.reply(200, {
+                "ok": True,
+                "sounds": sorted(available_sounds(cfg)),
+                "usage": "/notify?sound=<name>&message=<optional text to speak>",
+            })
+
+        message = params.get("message") or params.get("text") or ""
+        if route == "notify":
+            sound = params.get("sound")
+            if sound is None:
+                sound = cfg.get("default_sound", "done")
+        elif route == "play" and len(parts) == 2:
+            sound = parts[1]
+        elif route == "say":
+            sound = params.get("sound") or ""
+            if not message:
+                return self.reply(400, {"ok": False, "error": "message is required"})
+        else:
+            return self.reply(404, {"ok": False, "error": "unknown endpoint"})
+
+        commands, error = build_commands(cfg, str(sound or ""), message, params)
+        if error:
+            return self.reply(400, {"ok": False, "error": error})
+        try:
+            jobs.put_nowait(commands)
+        except queue.Full:
+            return self.reply(429, {"ok": False, "error": "too many alerts queued"})
+        self.reply(202, {"ok": True, "sound": sound or None, "spoken": bool(message)})
+
+    do_GET = do_POST = handle_request
+
+
+def main():
+    cfg = load_config()
+    threading.Thread(target=worker, daemon=True).start()
+    server = ThreadingHTTPServer((cfg["host"], int(cfg["port"])), Handler)
+    host = socket.gethostname()
+    print(f"macalarm listening on http://localhost:{cfg['port']} "
+          f"and http://{host}:{cfg['port']}", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
