@@ -6,6 +6,28 @@
 your Mac: an agent sends one HTTP request, and your Mac plays a chime or speaks a
 message aloud — "done", "something broke", "I need your answer".
 
+## TL;DR
+
+**1. Install** on the Mac that should make the sounds:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/zafrani/hey-human/main/get.sh | bash
+```
+
+**2. Paste** the block the installer prints into your agent's instructions.
+
+**3. Done.** Your agent now calls you when it finishes, fails, or needs an answer:
+
+```bash
+heyhuman done  "Claude Code: login refactor" "The refactor is finished"
+heyhuman error "Claude Code: login refactor" "The tests are failing"
+heyhuman input "Claude Code: login refactor" "I need you to pick a port"
+```
+
+Missed one? Click the speech bubble in the menu bar. Try it yourself: `curl localhost:7777/notify`
+
+## What it does
+
 - Works for agents on the same Mac and on other computers on your network.
 - Different sounds for different situations, and you can add your own.
 - Can read a message aloud using the Mac's built-in voice.
