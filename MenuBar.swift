@@ -1,6 +1,6 @@
 // Hey Human menu bar app: a bell in the status bar with the list of recent
 // alerts. It only talks to the Hey Human server on localhost.
-// Build: swiftc -O -parse-as-library MenuBar.swift Settings.swift -o build/heyhuman-menubar
+// Build: swiftc -O -parse-as-library *.swift -o build/heyhuman-menubar
 // Run:   build/heyhuman-menubar /path/to/config.json
 
 import AppKit
@@ -26,6 +26,18 @@ struct HistoryResponse: Codable {
     var paused: Bool?
 }
 
+/// Address of the local server. The port is read from config.json every time,
+/// so a port change in Settings is picked up straight away.
+func serverURL(configPath: String, path: String) -> URL {
+    var port = 7777
+    if let data = FileManager.default.contents(atPath: configPath),
+       let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+       let configured = json["port"] as? Int {
+        port = configured
+    }
+    return URL(string: "http://127.0.0.1:\(port)\(path)")!
+}
+
 final class Store: ObservableObject {
     @Published var alerts: [AlertEntry] = []
     @Published var online = true
@@ -48,15 +60,8 @@ final class Store: ObservableObject {
 
     var unread: Int { alerts.filter { $0.id > lastSeen }.count }
 
-    /// Read the port on every request so a config change needs no rebuild.
     private func url(_ path: String) -> URL {
-        var port = 7777
-        if let data = FileManager.default.contents(atPath: configPath),
-           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-           let configured = json["port"] as? Int {
-            port = configured
-        }
-        return URL(string: "http://127.0.0.1:\(port)\(path)")!
+        serverURL(configPath: configPath, path: path)
     }
 
     func refresh() {
@@ -234,6 +239,7 @@ struct AlertRow: View {
 struct AlertList: View {
     @ObservedObject var store: Store
     var openSettings: () -> Void = {}
+    var openTest: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -246,6 +252,8 @@ struct AlertList: View {
                 Button(store.paused ? "Resume Sounds" : "Pause Sounds") { store.togglePaused() }
                 Button("Clear") { store.clear() }
                     .disabled(store.alerts.isEmpty)
+                Button("Test", action: openTest)
+                    .help("Send a test alert with your own arguments")
                 Button(action: openSettings) { Image(systemName: "gearshape") }
                     .help("Settings")
                     .accessibilityLabel("Settings")
@@ -285,7 +293,7 @@ struct AlertList: View {
                 }
             }
         }
-        .frame(width: 400, height: 480)
+        .frame(width: 440, height: 480)
     }
 }
 
@@ -299,6 +307,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var timer: Timer?
     private var settingsWindow: NSWindow?
     private var settingsModel: SettingsModel?
+    private var testWindow: NSWindow?
+    private var testModel: TestModel?
+    private var setupWindow: NSWindow?
+    private var setupModel: SetupModel?
 
     init(store: Store) {
         self.store = store
@@ -308,7 +320,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         popover.behavior = .transient
         popover.delegate = self
         popover.contentViewController = NSHostingController(
-            rootView: AlertList(store: store) { [weak self] in self?.openSettings() })
+            rootView: AlertList(store: store,
+                                openSettings: { [weak self] in self?.openSettings() },
+                                openTest: { [weak self] in self?.openTest() }))
         installMenu()
 
         statusItem.button?.target = self
@@ -329,6 +343,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         updateIcon()
         store.refresh()
+        // Walk a new user through the setup check once, right after installing.
+        if !UserDefaults.standard.bool(forKey: "setupShown") {
+            UserDefaults.standard.set(true, forKey: "setupShown")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.openSetup() }
+        }
         timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
             self?.store.refresh()
         }
@@ -360,22 +379,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
     }
 
-    private func openSettings() {
+    private func makeWindow<Content: View>(_ title: String, _ content: Content) -> NSWindow {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: content))
+        window.title = title
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        return window
+    }
+
+    private func present(_ window: NSWindow?) {
         popover.performClose(nil)
+        NSApp.activate(ignoringOtherApps: true)
+        window?.makeKeyAndOrderFront(nil)
+    }
+
+    private func openSettings() {
         if settingsWindow == nil {
             let model = SettingsModel(configPath: store.configPath)
-            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
-            window.title = "Hey Human Settings"
-            window.styleMask = [.titled, .closable, .miniaturizable]
-            window.isReleasedWhenClosed = false
-            window.center()
-            settingsWindow = window
+            settingsWindow = makeWindow("Hey Human Settings", SettingsView(
+                model: model, openSetup: { [weak self] in self?.openSetup() }))
             settingsModel = model
         } else if settingsModel?.isDirty == false {
             settingsModel?.load()  // pick up edits made to config.json by hand
         }
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow?.makeKeyAndOrderFront(nil)
+        present(settingsWindow)
+    }
+
+    private func openSetup() {
+        if setupWindow == nil {
+            let model = SetupModel(configPath: store.configPath)
+            setupWindow = makeWindow("Hey Human Setup Check", SetupView(model: model))
+            setupModel = model
+        } else {
+            setupModel?.refresh()
+        }
+        present(setupWindow)
+    }
+
+    private func openTest() {
+        if testWindow == nil {
+            let model = TestModel(configPath: store.configPath)
+            testWindow = makeWindow("Hey Human Test", TestView(model: model))
+            testModel = model
+        } else {
+            testModel?.loadSounds()  // pick up sounds added in Settings
+        }
+        present(testWindow)
     }
 
     /// A menu bar app has no visible menus, but text fields still need an Edit

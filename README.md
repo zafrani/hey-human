@@ -29,6 +29,9 @@ The installer starts the server, builds the menu bar app, keeps both running acr
 logins and restarts, and prints a block of agent instructions already filled in with
 this Mac's address and access token.
 
+The first time it starts, a **Setup Check** window opens and confirms that macOS
+is letting Hey Human run, connect and play sound (see [Permissions](#permissions)).
+
 Requirements: macOS 12 or later with Apple's command line tools, which provide
 `/usr/bin/python3` and the Swift compiler (if they are missing, run
 `xcode-select --install`). The first time another computer connects, macOS may ask
@@ -128,6 +131,31 @@ Changes apply when you press **Save**. Sound and voice changes work immediately;
 changing the port, token or outside access restarts the server if needed, and
 agents then need fresh instructions. Everything is stored in `config.json`, which
 you can also edit by hand.
+
+## Testing it yourself
+
+Click the bell, then **Test**. The test window lets you fill in everything an agent
+can send — sound, who is calling, the spoken message, written details, host and
+folder, plus volume, repeat, voice and speaking rate — and press **Send Test**. It
+shows the server's reply, and the same request as a Terminal command you can copy.
+
+## Permissions
+
+Hey Human does **not** need Accessibility, Screen Recording, Full Disk Access or any
+other privacy permission, and never asks for them. A few ordinary macOS settings can
+still stop it working, so **Setup Check** (the bell → gear → **Setup Check…**) looks
+at each one and gives you a button that opens the right page of System Settings:
+
+| Check | What can go wrong | Where to fix it |
+|-------|-------------------|-----------------|
+| Server is running | It crashed or was stopped | **Restart Server** button |
+| Runs in the background | Its items were switched off under "Allow in the Background" (they may be listed as `python3` and `heyhuman-menubar`) | System Settings → General → Login Items |
+| Other computers can connect | The macOS firewall is on and Python is not allowed incoming connections | System Settings → Network → Firewall → Options |
+| Sound is on | The Mac is muted, or sounds are paused | System Settings → Sound, or **Resume Sounds** |
+
+When the firewall is on, macOS asks once whether Python may accept incoming
+connections — choose **Allow**. Agents on the host Mac itself are never affected by
+the firewall.
 
 ## Sounds
 

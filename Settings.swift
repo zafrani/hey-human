@@ -111,16 +111,21 @@ final class SettingsModel: ObservableObject {
 
     private func loadVoices() {
         DispatchQueue.global(qos: .utility).async {
-            let output = Self.run("/usr/bin/say", ["-v", "?"]) ?? ""
-            // Each line: "<voice name>   <locale>   # <sample sentence>"
-            let pattern = try! NSRegularExpression(pattern: #"^(.+?)\s+[a-z]{2,3}[_-][A-Za-z0-9_-]+\s+#"#)
-            let names: [String] = output.split(separator: "\n").compactMap { line in
-                let text = String(line)
-                guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-                      let range = Range(match.range(at: 1), in: text) else { return nil }
-                return String(text[range])
-            }
+            let names = Self.systemVoices()
             DispatchQueue.main.async { self.voices = names }
+        }
+    }
+
+    /// Names of the voices installed on this Mac. Slow; call off the main thread.
+    static func systemVoices() -> [String] {
+        let output = run("/usr/bin/say", ["-v", "?"]) ?? ""
+        // Each line: "<voice name>   <locale>   # <sample sentence>"
+        let pattern = try! NSRegularExpression(pattern: #"^(.+?)\s+[a-z]{2,3}[_-][A-Za-z0-9_-]+\s+#"#)
+        return output.split(separator: "\n").compactMap { line in
+            let text = String(line)
+            guard let match = pattern.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                  let range = Range(match.range(at: 1), in: text) else { return nil }
+            return String(text[range])
         }
     }
 
@@ -303,7 +308,7 @@ final class SettingsModel: ObservableObject {
     }
 
     @discardableResult
-    private static func run(_ tool: String, _ arguments: [String]) -> String? {
+    static func run(_ tool: String, _ arguments: [String]) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments
@@ -371,6 +376,7 @@ struct SoundRow: View {
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
+    var openSetup: () -> Void = {}
 
     private var soundNames: [String] {
         var names = model.data.sounds.map { $0.name }
@@ -477,6 +483,8 @@ struct SettingsView: View {
                 .frame(width: 200)
                 .disabled(model.isDirty)
                 .help(model.isDirty ? "Save your changes first" : "Copies a ready-to-paste block for your agent")
+                Button("Setup Check\u{2026}", action: openSetup)
+                    .help("Check that macOS is letting Hey Human run, connect and play sound")
                 Spacer()
                 Button("Revert") { model.load() }
                     .disabled(!model.isDirty)
