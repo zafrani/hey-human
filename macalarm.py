@@ -7,9 +7,13 @@ Endpoints (GET or POST; parameters via query string, JSON body or form body):
   /play/<name>     play one sound
   /say             message=<text to speak>
   /sounds          list available sound names
+  /history         recent alerts, newest first (what the menu bar app shows)
+  /history/clear   forget them (only from this Mac)
   /health          liveness check
 
 Optional parameters: volume (0-2, 1 = normal), repeat (1-10), voice, rate (words/min).
+Context shown in the menu bar list: from (who is calling), details (extra text,
+not spoken), host, dir.
 Requests from other machines must carry the token from config.json, as
 "Authorization: Bearer <token>" or "?token=<token>". Localhost needs no token.
 """
@@ -23,6 +27,7 @@ import socket
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
@@ -36,6 +41,10 @@ AUDIO_EXTS = {".aiff", ".aif", ".wav", ".mp3", ".m4a", ".caf", ".flac", ".aac"}
 MAX_BODY = 64 * 1024
 MAX_MESSAGE = 1000
 MAX_QUEUE = 20
+MAX_HISTORY = 200
+HISTORY_PATH = HERE / "history.json"
+# Context fields an agent may send, with the longest value kept for each.
+CONTEXT_FIELDS = {"from": 100, "details": 2000, "host": 100, "dir": 300}
 PLAY_TIMEOUT = 120  # seconds, per sound or spoken message
 
 DEFAULT_CONFIG = {
@@ -105,6 +114,33 @@ def worker():
         jobs.task_done()
 
 
+# --- history: the alerts the menu bar app lists -------------------------------
+
+history_lock = threading.Lock()
+
+
+def read_history():
+    try:
+        return json.loads(HISTORY_PATH.read_text())
+    except (OSError, ValueError):
+        return []
+
+
+def write_history(alerts):
+    tmp = HISTORY_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(alerts))
+    tmp.replace(HISTORY_PATH)
+
+
+def record_alert(entry):
+    with history_lock:
+        alerts = read_history()
+        last_id = alerts[0]["id"] if alerts else 0
+        entry["id"] = max(int(time.time() * 1000), last_id + 1)
+        entry["time"] = time.time()
+        write_history([entry] + alerts[:MAX_HISTORY - 1])
+
+
 def clamp(value, low, high, default, cast=float):
     try:
         return max(low, min(high, cast(value)))
@@ -142,6 +178,8 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "macalarm/1.0"
 
     def log_message(self, fmt, *args):
+        if self.path == "/history":
+            return  # the menu bar app polls this every couple of seconds
         line = re.sub(r"token=[^&\s]*", "token=***", fmt % args)
         print(f"{self.client_address[0]} {line}", flush=True)
 
@@ -206,7 +244,16 @@ class Handler(BaseHTTPRequestHandler):
                 "usage": "/notify?sound=<name>&message=<optional text to speak>",
             })
 
-        message = params.get("message") or params.get("text") or ""
+        if route == "history" and len(parts) == 1:
+            return self.reply(200, {"ok": True, "alerts": read_history()})
+        if route == "history" and parts[1:] == ["clear"]:
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self.reply(403, {"ok": False, "error": "only from the host Mac"})
+            with history_lock:
+                write_history([])
+            return self.reply(200, {"ok": True})
+
+        message = str(params.get("message") or params.get("text") or "")
         if route == "notify":
             sound = params.get("sound")
             if sound is None:
@@ -227,6 +274,12 @@ class Handler(BaseHTTPRequestHandler):
             jobs.put_nowait(commands)
         except queue.Full:
             return self.reply(429, {"ok": False, "error": "too many alerts queued"})
+        entry = {"sound": str(sound or ""), "message": message[:MAX_MESSAGE],
+                 "ip": self.client_address[0],
+                 "client": self.headers.get("User-Agent", "")[:100]}
+        for field, limit in CONTEXT_FIELDS.items():
+            entry[field] = str(params.get(field) or "")[:limit]
+        record_alert(entry)
         self.reply(202, {"ok": True, "sound": sound or None, "spoken": bool(message)})
 
     do_GET = do_POST = handle_request

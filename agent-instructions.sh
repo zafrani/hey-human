@@ -28,19 +28,30 @@ cat <<EOF
 You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
-    alert() {  # usage: alert <sound> ["message to speak aloud"]
+    alert() {  # usage: alert <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
       curl -fsS -m 5 -G "$URL/notify"$AUTH \\
-        --data-urlencode "sound=\$1" --data-urlencode "message=\${2:-}" >/dev/null || true
+        --data-urlencode "sound=\$1" --data-urlencode "from=\${2:-}" \\
+        --data-urlencode "message=\${3:-}" --data-urlencode "details=\${4:-}" \\
+        --data-urlencode "host=\$(hostname -s)" --data-urlencode "dir=\$PWD" >/dev/null || true
     }
 
-    alert done                                # task finished
-    alert done "The refactor is finished"     # finished, with a spoken summary
-    alert error "The tests are failing"       # something went wrong
-    alert input "I need you to pick a port"   # blocked until I answer
-    alert warning                             # finished, but something needs a look
+    alert done    "Claude Code: login refactor"                                # finished, chime only
+    alert done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
+    alert error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
+    alert input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
+    alert warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
+
+The sounds are: done, error, input (I am blocked until you answer), warning.
+
+Every alert is also kept in a list I read later if I was away, so make it
+understandable on its own:
+- 2nd argument: who you are and the task, in a few words. Always give it.
+- 3rd argument: one short sentence that is spoken aloud. "" for a chime only.
+- 4th argument: optional details, shown in the list but not spoken - what
+  happened, what you need from me, where to look.
 
 Rules:
 - Send exactly one alert at the end of each task, not one per step.
-- Keep spoken messages to one short sentence. Never put secrets in them.
+- Never put secrets in an alert.
 - If the alert fails (I may be offline), ignore it and carry on.
 EOF

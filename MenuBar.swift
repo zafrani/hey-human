@@ -1,0 +1,324 @@
+// macalarm menu bar app: a bell in the status bar with the list of recent
+// alerts. It only talks to the macalarm server on localhost.
+// Build: swiftc -O -parse-as-library MenuBar.swift -o build/macalarm-menubar
+// Run:   build/macalarm-menubar /path/to/config.json
+
+import AppKit
+import Combine
+import SwiftUI
+
+struct AlertEntry: Codable, Identifiable, Equatable {
+    let id: Int
+    let time: Double
+    var sound: String?
+    var message: String?
+    var details: String?
+    var from: String?
+    var host: String?
+    var dir: String?
+    var ip: String?
+    var client: String?
+}
+
+struct HistoryResponse: Codable {
+    let alerts: [AlertEntry]
+}
+
+final class Store: ObservableObject {
+    @Published var alerts: [AlertEntry] = []
+    @Published var online = true
+    /// Alerts with an id above this have not been seen in the list yet.
+    @Published var lastSeen = UserDefaults.standard.integer(forKey: "lastSeen")
+    /// Alerts above this get a "new" dot while the list is open.
+    @Published var newAbove = Int.max
+
+    let configPath: String
+    private let session: URLSession
+
+    init(configPath: String) {
+        self.configPath = configPath
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.timeoutIntervalForRequest = 3
+        session = URLSession(configuration: cfg)
+    }
+
+    var unread: Int { alerts.filter { $0.id > lastSeen }.count }
+
+    /// Read the port on every request so a config change needs no rebuild.
+    private func url(_ path: String) -> URL {
+        var port = 7777
+        if let data = FileManager.default.contents(atPath: configPath),
+           let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+           let configured = json["port"] as? Int {
+            port = configured
+        }
+        return URL(string: "http://127.0.0.1:\(port)\(path)")!
+    }
+
+    func refresh() {
+        session.dataTask(with: url("/history")) { data, _, _ in
+            let decoded = data.flatMap { try? JSONDecoder().decode(HistoryResponse.self, from: $0) }
+            DispatchQueue.main.async {
+                self.online = decoded != nil
+                if let alerts = decoded?.alerts, alerts != self.alerts {
+                    self.alerts = alerts
+                }
+            }
+        }.resume()
+    }
+
+    func clear() {
+        var request = URLRequest(url: url("/history/clear"))
+        request.httpMethod = "POST"
+        session.dataTask(with: request) { _, _, _ in
+            DispatchQueue.main.async { self.refresh() }
+        }.resume()
+        alerts = []
+    }
+
+    func listOpened() {
+        newAbove = lastSeen
+        markSeen()
+    }
+
+    func markSeen() {
+        guard let newest = alerts.first?.id, newest > lastSeen else { return }
+        lastSeen = newest
+        UserDefaults.standard.set(newest, forKey: "lastSeen")
+    }
+}
+
+// MARK: - Views
+
+struct SoundStyle {
+    let symbol: String
+    let color: Color
+
+    static func of(_ sound: String?) -> SoundStyle {
+        switch (sound ?? "").lowercased() {
+        case "done": return SoundStyle(symbol: "checkmark.circle.fill", color: .green)
+        case "error": return SoundStyle(symbol: "xmark.octagon.fill", color: .red)
+        case "input": return SoundStyle(symbol: "questionmark.circle.fill", color: .blue)
+        case "warning": return SoundStyle(symbol: "exclamationmark.triangle.fill", color: .orange)
+        default: return SoundStyle(symbol: "bell.fill", color: .secondary)
+        }
+    }
+}
+
+func formatTime(_ time: Double) -> String {
+    let date = Date(timeIntervalSince1970: time)
+    let formatter = DateFormatter()
+    formatter.timeStyle = .short
+    if Calendar.current.isDateInToday(date) {
+        formatter.dateStyle = .none
+    } else if Calendar.current.isDateInYesterday(date) {
+        return "Yesterday, " + { formatter.dateStyle = .none; return formatter.string(from: date) }()
+    } else {
+        formatter.dateStyle = .medium
+    }
+    return formatter.string(from: date)
+}
+
+func present(_ text: String?) -> String? {
+    guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+    return text
+}
+
+struct AlertRow: View {
+    let alert: AlertEntry
+    let isNew: Bool
+
+    private var isLocal: Bool { alert.ip == "127.0.0.1" || alert.ip == "::1" }
+
+    /// Where the alert came from: the machine, then the folder the agent was in.
+    private var origin: [(symbol: String, text: String)] {
+        var items: [(String, String)] = []
+        let machine = present(alert.host) ?? (isLocal ? "This Mac" : nil)
+        if let machine = machine {
+            let address = isLocal ? "this Mac" : (present(alert.ip) ?? "")
+            let suffix = address.isEmpty || machine == "This Mac" ? "" : " (\(address))"
+            items.append(("desktopcomputer", machine + suffix))
+        } else if let ip = present(alert.ip) {
+            items.append(("network", ip))
+        }
+        if let dir = present(alert.dir) {
+            items.append(("folder", (dir as NSString).abbreviatingWithTildeInPath))
+        }
+        return items
+    }
+
+    var body: some View {
+        let style = SoundStyle.of(alert.sound)
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: style.symbol)
+                .font(.system(size: 18))
+                .foregroundColor(style.color)
+                .frame(width: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(present(alert.from) ?? "Unnamed caller")
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2)
+                    if isNew {
+                        Circle().fill(Color.accentColor).frame(width: 7, height: 7)
+                    }
+                    Spacer(minLength: 8)
+                    Text(formatTime(alert.time))
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .fixedSize()
+                }
+                if let message = present(alert.message) {
+                    Text(message).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
+                }
+                if let details = present(alert.details) {
+                    Text(details)
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                if present(alert.message) == nil && present(alert.details) == nil {
+                    Text("Played \u{201C}\(present(alert.sound) ?? "sound")\u{201D} with no message")
+                        .font(.system(size: 12))
+                        .foregroundColor(.secondary)
+                }
+                ForEach(origin, id: \.text) { item in
+                    Label(item.text, systemImage: item.symbol)
+                        .font(.system(size: 11))
+                        .foregroundColor(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+            }
+            .textSelection(.enabled)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct AlertList: View {
+    @ObservedObject var store: Store
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("Alerts").font(.headline)
+                if !store.alerts.isEmpty {
+                    Text("\(store.alerts.count)").foregroundColor(.secondary)
+                }
+                Spacer()
+                Button("Clear") { store.clear() }
+                    .disabled(store.alerts.isEmpty)
+                Button("Quit") { NSApp.terminate(nil) }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            Divider()
+            if !store.online {
+                Label("Can\u{2019}t reach the macalarm server", systemImage: "wifi.slash")
+                    .font(.system(size: 12))
+                    .foregroundColor(.orange)
+                    .padding(8)
+                Divider()
+            }
+            if store.alerts.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "bell.slash").font(.system(size: 26)).foregroundColor(.secondary)
+                    Text("No alerts").foregroundColor(.secondary)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(store.alerts) { alert in
+                            AlertRow(alert: alert, isNew: alert.id > store.newAbove)
+                            Divider()
+                        }
+                    }
+                }
+            }
+        }
+        .frame(width: 400, height: 480)
+    }
+}
+
+// MARK: - App
+
+final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+    private let store: Store
+    private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    private let popover = NSPopover()
+    private var subscriptions = Set<AnyCancellable>()
+    private var timer: Timer?
+
+    init(store: Store) {
+        self.store = store
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        popover.behavior = .transient
+        popover.delegate = self
+        popover.contentViewController = NSHostingController(rootView: AlertList(store: store))
+
+        statusItem.button?.target = self
+        statusItem.button?.action = #selector(togglePopover)
+        statusItem.button?.imagePosition = .imageLeading
+
+        store.$alerts.combineLatest(store.$lastSeen)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateIcon() }
+            .store(in: &subscriptions)
+        // Alerts arriving while the list is open count as seen.
+        store.$alerts
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                if self?.popover.isShown == true { self?.store.markSeen() }
+            }
+            .store(in: &subscriptions)
+
+        updateIcon()
+        store.refresh()
+        timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.store.refresh()
+        }
+    }
+
+    private func updateIcon() {
+        guard let button = statusItem.button else { return }
+        let unread = store.unread
+        let name = unread > 0 ? "bell.badge.fill" : "bell"
+        let label = unread > 0 ? "macalarm, \(unread) new alerts" : "macalarm"
+        button.image = NSImage(systemSymbolName: name, accessibilityDescription: label)
+        button.title = unread > 0 ? "\(unread)" : ""
+    }
+
+    @objc private func togglePopover() {
+        guard let button = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(nil)
+        } else {
+            store.listOpened()
+            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+            NSApp.activate(ignoringOtherApps: true)
+        }
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        store.newAbove = Int.max
+    }
+}
+
+@main
+enum Main {
+    static func main() {
+        let args = CommandLine.arguments
+        let configPath = args.count > 1 ? args[1] : "config.json"
+        let app = NSApplication.shared
+        let delegate = AppDelegate(store: Store(configPath: configPath))
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+}

@@ -1,4 +1,7 @@
 config.json
+history.json
+history.tmp
+build/
 sounds/*
 !sounds/.gitkeep
 __pycache__/

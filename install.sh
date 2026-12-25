@@ -1,37 +1,43 @@
 #!/bin/bash
-# Installs macalarm as a login service (launchd agent) that starts
-# automatically and restarts if it exits. Re-run after moving the folder.
+# Installs macalarm as two login services (launchd agents): the server, and the
+# menu bar app that lists alerts. Both start now and at every login.
+# Re-run after moving the folder, updating, or changing the port.
 set -euo pipefail
 
 DIR="$(cd "$(dirname "$0")" && pwd)"
-LABEL="com.macalarm.server"
-PLIST="$HOME/Library/LaunchAgents/$LABEL.plist"
+SERVER="com.macalarm.server"
+MENUBAR="com.macalarm.menubar"
+AGENTS="$HOME/Library/LaunchAgents"
 LOG="$HOME/Library/Logs/macalarm.log"
 
-mkdir -p "$HOME/Library/LaunchAgents" "$DIR/sounds"
+mkdir -p "$AGENTS" "$DIR/sounds" "$DIR/build"
 
-cat > "$PLIST" <<EOF
+# write_agent <label> <KeepAlive value> <program> [argument]
+write_agent() {
+  cat > "$AGENTS/$1.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>$LABEL</string>
+  <key>Label</key><string>$1</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>$DIR/macalarm.py</string>
+    <string>$3</string>
+    <string>${4:-}</string>
   </array>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
+  <key>KeepAlive</key>$2
   <key>ThrottleInterval</key><integer>10</integer>
   <key>StandardOutPath</key><string>$LOG</string>
   <key>StandardErrorPath</key><string>$LOG</string>
 </dict>
 </plist>
 EOF
+  launchctl bootout "gui/$(id -u)/$1" 2>/dev/null || true
+  launchctl bootstrap "gui/$(id -u)" "$AGENTS/$1.plist"
+}
 
-launchctl bootout "gui/$(id -u)/$LABEL" 2>/dev/null || true
-launchctl bootstrap "gui/$(id -u)" "$PLIST"
+write_agent "$SERVER" "<true/>" /usr/bin/python3 "$DIR/macalarm.py"
 
 # The server writes config.json (with a fresh token) on its first start.
 for _ in 1 2 3 4 5 6 7 8 9 10; do
@@ -39,7 +45,18 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 0.5
 done
 
-echo "macalarm is installed and running. Log: $LOG"
+echo "Building the menu bar app..."
+if swiftc -O -parse-as-library "$DIR/MenuBar.swift" -o "$DIR/build/macalarm-menubar"; then
+  # Restart after a crash, but stay closed if you choose Quit (until next login).
+  write_agent "$MENUBAR" "<dict><key>SuccessfulExit</key><false/></dict>" \
+    "$DIR/build/macalarm-menubar" "$DIR/config.json"
+  echo "macalarm is installed and running. Look for the bell in the menu bar."
+else
+  echo "macalarm is installed and running, but WITHOUT the menu bar app:" >&2
+  echo "it could not be built. Run 'xcode-select --install', then this script again." >&2
+fi
+
+echo "Log: $LOG"
 echo
 echo "Test it:   curl localhost:7777/notify"
 echo

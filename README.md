@@ -7,7 +7,9 @@ message aloud — "done", "something broke", "I need your answer".
 - Works for agents on the same Mac and on other computers on your network.
 - Different sounds for different situations, and you can add your own.
 - Can read a message aloud using the Mac's built-in voice.
-- One Python file, no dependencies, starts automatically at login.
+- A bell in the menu bar keeps a list of every alert — who sent it, from which
+  computer and folder, and what it said — so you can catch up on what you missed.
+- No dependencies to install, starts automatically at login.
 
 ## 1. Set up the host Mac (copy and paste)
 
@@ -23,11 +25,12 @@ You should then be able to hear it:
 curl localhost:7777/notify
 ```
 
-The installer starts the server, keeps it running across logins and restarts, and
-prints a block of agent instructions already filled in with this Mac's address and
-access token.
+The installer starts the server, builds the menu bar app, keeps both running across
+logins and restarts, and prints a block of agent instructions already filled in with
+this Mac's address and access token.
 
-Requirements: macOS with `/usr/bin/python3` (if it is missing, run
+Requirements: macOS 12 or later with Apple's command line tools, which provide
+`/usr/bin/python3` and the Swift compiler (if they are missing, run
 `xcode-select --install`). The first time another computer connects, macOS may ask
 whether to allow incoming connections for Python — choose Allow.
 
@@ -51,25 +54,53 @@ with the `token` value in `~/macalarm/config.json`:
 You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
-    alert() {  # usage: alert <sound> ["message to speak aloud"]
+    alert() {  # usage: alert <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
       curl -fsS -m 5 -G "http://HOST.local:7777/notify" -H "Authorization: Bearer TOKEN" \
-        --data-urlencode "sound=$1" --data-urlencode "message=${2:-}" >/dev/null || true
+        --data-urlencode "sound=$1" --data-urlencode "from=${2:-}" \
+        --data-urlencode "message=${3:-}" --data-urlencode "details=${4:-}" \
+        --data-urlencode "host=$(hostname -s)" --data-urlencode "dir=$PWD" >/dev/null || true
     }
 
-    alert done                                # task finished
-    alert done "The refactor is finished"     # finished, with a spoken summary
-    alert error "The tests are failing"       # something went wrong
-    alert input "I need you to pick a port"   # blocked until I answer
-    alert warning                             # finished, but something needs a look
+    alert done    "Claude Code: login refactor"                                # finished, chime only
+    alert done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
+    alert error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
+    alert input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
+    alert warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
+
+The sounds are: done, error, input (I am blocked until you answer), warning.
+
+Every alert is also kept in a list I read later if I was away, so make it
+understandable on its own:
+- 2nd argument: who you are and the task, in a few words. Always give it.
+- 3rd argument: one short sentence that is spoken aloud. "" for a chime only.
+- 4th argument: optional details, shown in the list but not spoken - what
+  happened, what you need from me, where to look.
 
 Rules:
 - Send exactly one alert at the end of each task, not one per step.
-- Keep spoken messages to one short sentence. Never put secrets in them.
+- Never put secrets in an alert.
 - If the alert fails (I may be offline), ignore it and carry on.
 ```
 
 For an agent running on the host Mac itself, use `http://localhost:7777/notify` and
 leave out the `-H "Authorization: ..."` part; local requests need no token.
+
+## The menu bar list
+
+A bell appears in the menu bar. When alerts arrive that you have not looked at, it
+turns into a badged bell with a count. Click it to scroll through recent alerts,
+newest first:
+
+- **Who called** — the name and task the agent gave.
+- **What it said** — the spoken message, plus any written details.
+- **Where it came from** — the computer (and its address, if it is not this Mac)
+  and the folder the agent was working in.
+- **When**, and an icon for the kind of alert.
+
+Opening the list marks everything as seen; alerts that arrived since you last
+looked carry a blue dot. **Clear** empties the list. **Quit** hides the bell until
+your next login — sounds keep working without it. The last 200 alerts are kept in
+`history.json`, which survives restarts.
 
 ## Sounds
 
@@ -107,12 +138,17 @@ body, or a form body.
 | `/play/<name>` | Plays one sound                                               |
 | `/say`         | Speaks `message` (a plain-text POST body also works)          |
 | `/sounds`      | Lists sound names                                             |
+| `/history`     | Recent alerts, newest first                                   |
+| `/history/clear` | Empties the list (only from the host Mac)                   |
 | `/health`      | Liveness check, no token needed                               |
 
 | Parameter | Meaning                                                             |
 |-----------|---------------------------------------------------------------------|
 | `sound`   | Sound name. An empty value plays no sound.                          |
 | `message` | Text to speak after the sound (max 1000 characters).                |
+| `from`    | Who is calling and for what task. Shown as the alert's title.       |
+| `details` | Extra text shown in the list but not spoken (max 2000 characters).  |
+| `host`, `dir` | The caller's computer name and working folder, shown in the list. |
 | `volume`  | 0–2, where 1 is normal.                                             |
 | `repeat`  | Play the sound 1–10 times.                                          |
 | `voice`   | Voice name; `say -v '?'` lists the ones installed.                  |
