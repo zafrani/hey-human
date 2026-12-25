@@ -249,7 +249,12 @@ struct AlertList: View {
                     Text("\(store.alerts.count)").foregroundColor(.secondary)
                 }
                 Spacer()
-                Button(store.paused ? "Resume Sounds" : "Pause Sounds") { store.togglePaused() }
+                Button { store.togglePaused() } label: {
+                    Image(systemName: store.paused ? "play.fill" : "pause.fill")
+                        .foregroundColor(store.paused ? .green : .primary)
+                }
+                .help(store.paused ? "Resume sounds" : "Pause sounds (alerts are still collected)")
+                .accessibilityLabel(store.paused ? "Resume sounds" : "Pause sounds")
                 Button("Clear") { store.clear() }
                     .disabled(store.alerts.isEmpty)
                 Button("Test", action: openTest)
@@ -263,7 +268,7 @@ struct AlertList: View {
             .padding(.vertical, 10)
             Divider()
             if store.paused {
-                Label("Sounds are paused. Alerts are still collected here.", systemImage: "speaker.slash.fill")
+                Label("Sounds are paused. Alerts are still collected here. Press play to resume.", systemImage: "speaker.slash.fill")
                     .font(.system(size: 12))
                     .foregroundColor(.red)
                     .padding(8)

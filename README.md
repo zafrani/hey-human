@@ -100,11 +100,12 @@ newest first:
   and the folder the agent was working in.
 - **When**, and an icon for the kind of alert.
 
-The bell is **green** while sounds are on. **Pause Sounds** silences the Mac — for
-a meeting, say — and turns the bell **red** with a slash through it. While paused,
-alerts make no sound and nothing is spoken, but they are still collected in the
-list, marked as having arrived silently. **Resume Sounds** turns sound back on. The
-pause survives restarts. (The bell is also red if the server is not running.)
+The bell is **green** while sounds are on. The **pause** button (⏸) silences the
+Mac — for a meeting, say — and turns the bell **red** with a slash through it. While
+paused, alerts make no sound and nothing is spoken, but they are still collected in
+the list, marked as having arrived silently. The button becomes a **play** button
+(▶); press it to turn sound back on. The pause survives restarts. (The bell is also
+red if the server is not running.)
 
 Opening the list marks everything as seen; alerts that arrived since you last
 looked carry a blue dot. The **×** on an alert removes just that one; **Clear**
@@ -151,7 +152,7 @@ at each one and gives you a button that opens the right page of System Settings:
 | Server is running | It crashed or was stopped | **Restart Server** button |
 | Runs in the background | Its items were switched off under "Allow in the Background" (they may be listed as `python3` and `heyhuman-menubar`) | System Settings → General → Login Items |
 | Other computers can connect | The macOS firewall is on and Python is not allowed incoming connections | System Settings → Network → Firewall → Options |
-| Sound is on | The Mac is muted, or sounds are paused | System Settings → Sound, or **Resume Sounds** |
+| Sound is on | The Mac is muted, or sounds are paused | System Settings → Sound, or the play button under the bell |
 
 When the firewall is on, macOS asks once whether Python may accept incoming
 connections — choose **Allow**. Agents on the host Mac itself are never affected by
