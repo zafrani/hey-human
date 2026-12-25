@@ -137,7 +137,7 @@ final class SetupModel: ObservableObject {
         let open = { self.openSettings("com.apple.Sound-Settings.extension") }
         if FileManager.default.fileExists(atPath: folder.appendingPathComponent("paused").path) {
             return SetupCheck(id: "sound", title: "Sounds are paused", status: .attention,
-                              detail: "Alerts are being collected silently. Click the bell and press the play button.")
+                              detail: "Alerts are being collected silently. Click the Hey Human icon and press the play button.")
         }
         let volume = SettingsModel.run("/usr/bin/osascript", ["-e", "get volume settings"]) ?? ""
         let level = volume.range(of: #"output volume:(\d+)"#, options: .regularExpression)

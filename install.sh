@@ -56,7 +56,7 @@ if swiftc -O -parse-as-library "$DIR"/*.swift -o "$DIR/build/heyhuman-menubar"; 
   # Restart after a crash, but stay closed if you choose Quit (until next login).
   write_agent "$MENUBAR" "<dict><key>SuccessfulExit</key><false/></dict>" \
     "$DIR/build/heyhuman-menubar" "$DIR/config.json"
-  echo "Hey Human is installed and running. Look for the bell in the menu bar."
+  echo "Hey Human is installed and running. Look for the speech bubble in the menu bar."
 else
   echo "Hey Human is installed and running, but WITHOUT the menu bar app:" >&2
   echo "it could not be built. Run 'xcode-select --install', then this script again." >&2

@@ -365,11 +365,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let silent = store.paused || !store.online
         let state = !store.online ? "server not running" : (store.paused ? "sounds paused" : "running")
         let label = "Hey Human, \(state)" + (unread > 0 ? ", \(unread) new alerts" : "")
-        let tint = NSImage.SymbolConfiguration(paletteColors: [silent ? .systemRed : .systemGreen])
-        let image = NSImage(systemSymbolName: silent ? "bell.slash.fill" : "bell.fill",
-                            accessibilityDescription: label)?.withSymbolConfiguration(tint)
-        image?.isTemplate = false
-        button.image = image
+        let color: NSColor = silent ? .systemRed : .systemGreen
+        if let logo = logoImage(color: color, label: label) {
+            button.image = logo
+        } else {
+            // The icon file is missing; fall back to a system bell.
+            let tint = NSImage.SymbolConfiguration(paletteColors: [color])
+            let image = NSImage(systemSymbolName: silent ? "bell.slash.fill" : "bell.fill",
+                                accessibilityDescription: label)?.withSymbolConfiguration(tint)
+            image?.isTemplate = false
+            button.image = image
+        }
         button.title = unread > 0 ? "\(unread)" : ""
     }
 
@@ -404,6 +410,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
+    }
+
+    /// The Hey Human speech bubble from assets/menubar-icon.svg, filled with `color`.
+    private func logoImage(color: NSColor, label: String) -> NSImage? {
+        let file = URL(fileURLWithPath: store.configPath).deletingLastPathComponent()
+            .appendingPathComponent("assets/menubar-icon.svg")
+        guard let shape = NSImage(contentsOf: file), shape.isValid else { return nil }
+        let image = NSImage(size: NSSize(width: 22, height: 22), flipped: false) { rect in
+            shape.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
+        image.isTemplate = false
+        image.accessibilityDescription = label
+        return image
     }
 
     @objc private func menuTogglePaused() { store.togglePaused() }

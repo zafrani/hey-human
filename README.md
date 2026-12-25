@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/logo.jpg" alt="Hey Human logo" width="160"></p>
+
 # Hey Human
 
 "Hey, human!" — let your AI agents get your attention with sound. Hey Human is a tiny server for
@@ -7,7 +9,7 @@ message aloud — "done", "something broke", "I need your answer".
 - Works for agents on the same Mac and on other computers on your network.
 - Different sounds for different situations, and you can add your own.
 - Can read a message aloud using the Mac's built-in voice.
-- A bell in the menu bar keeps a list of every alert — who sent it, from which
+- A speech-bubble icon in the menu bar keeps a list of every alert — who sent it, from which
   computer and folder, and what it said — so you can catch up on what you missed.
 - No dependencies to install, starts automatically at login.
 
@@ -90,8 +92,8 @@ leave out the `-H "Authorization: ..."` part; local requests need no token.
 
 ## The menu bar list
 
-A bell appears in the menu bar. When alerts arrive that you have not looked at, it
-turns into a badged bell with a count. Click it to scroll through recent alerts,
+The Hey Human speech bubble appears in the menu bar. When alerts arrive that you
+have not looked at, a count appears beside it. Click it to scroll through recent alerts,
 newest first:
 
 - **Who called** — the name and task the agent gave.
@@ -100,24 +102,24 @@ newest first:
   and the folder the agent was working in.
 - **When**, and an icon for the kind of alert.
 
-The bell is **green** while sounds are on. The **pause** button (⏸) silences the
-Mac — for a meeting, say — and turns the bell **red** with a slash through it. While
+The icon is **green** while sounds are on. The **pause** button (⏸) silences the
+Mac — for a meeting, say — and turns the icon **red**. While
 paused, alerts make no sound and nothing is spoken, but they are still collected in
 the list, marked as having arrived silently. The button becomes a **play** button
-(▶); press it to turn sound back on. The pause survives restarts. (The bell is also
+(▶); press it to turn sound back on. The pause survives restarts. (The icon is also
 red if the server is not running.)
 
 Opening the list marks everything as seen; alerts that arrived since you last
 looked carry a blue dot. The **×** on an alert removes just that one; **Clear**
-empties the list. Right-click the bell for a
+empties the list. Right-click the icon for a
 shortcut menu: pause or resume sounds, clear all alerts, **Send Test…**, **Settings…**,
-**Setup Check…** and **Quit Hey Human**. Quitting hides the bell until
+**Setup Check…** and **Quit Hey Human**. Quitting hides the icon until
 your next login — sounds keep working without it. The last 200 alerts are kept in
 `history.json`, which survives restarts.
 
 ## Settings
 
-Click the bell, then the gear, to open the settings window:
+Click the icon, then the gear, to open the settings window:
 
 - **Sounds** — every named sound an agent can ask for. Rename one, change the audio
   it plays (any system sound, or **Choose File…** for your own audio file), set its
@@ -137,7 +139,7 @@ you can also edit by hand.
 
 ## Testing it yourself
 
-Click the bell, then **Test**. The test window lets you fill in everything an agent
+Click the icon, then **Test**. The test window lets you fill in everything an agent
 can send — sound, who is calling, the spoken message, written details, host and
 folder, plus volume, repeat, voice and speaking rate — and press **Send Test**. It
 shows the server's reply, and the same request as a Terminal command you can copy.
@@ -146,7 +148,7 @@ shows the server's reply, and the same request as a Terminal command you can cop
 
 Hey Human does **not** need Accessibility, Screen Recording, Full Disk Access or any
 other privacy permission, and never asks for them. A few ordinary macOS settings can
-still stop it working, so **Setup Check** (the bell → gear → **Setup Check…**) looks
+still stop it working, so **Setup Check** (the icon → gear → **Setup Check…**) looks
 at each one and gives you a button that opens the right page of System Settings:
 
 | Check | What can go wrong | Where to fix it |
@@ -154,7 +156,7 @@ at each one and gives you a button that opens the right page of System Settings:
 | Server is running | It crashed or was stopped | **Restart Server** button |
 | Runs in the background | Its items were switched off under "Allow in the Background" (they may be listed as `python3` and `heyhuman-menubar`) | System Settings → General → Login Items |
 | Other computers can connect | The macOS firewall is on and Python is not allowed incoming connections | System Settings → Network → Firewall → Options |
-| Sound is on | The Mac is muted, or sounds are paused | System Settings → Sound, or the play button under the bell |
+| Sound is on | The Mac is muted, or sounds are paused | System Settings → Sound, or the play button under the icon |
 
 When the firewall is on, macOS asks once whether Python may accept incoming
 connections — choose **Allow**. Agents on the host Mac itself are never affected by
