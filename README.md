@@ -18,6 +18,13 @@ message aloud — "done", "something broke", "I need your answer".
 Run this in Terminal on the Mac that should make the sounds:
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/zafrani/hey-human/main/get.sh | bash
+```
+
+That downloads Hey Human into `~/hey-human` and installs it. Running the same command
+again later updates it. If you prefer to see each step, this does the same thing:
+
+```bash
 git clone https://github.com/zafrani/hey-human.git ~/hey-human && ~/hey-human/install.sh
 ```
 
@@ -249,7 +256,7 @@ Tailscale) and do not forward the port to the internet.
 
 ```bash
 tail -f ~/Library/Logs/heyhuman.log        # see requests as they arrive
-cd ~/hey-human && git pull && ./install.sh  # update
+curl -fsSL https://raw.githubusercontent.com/zafrani/hey-human/main/get.sh | bash   # update
 ~/hey-human/uninstall.sh                    # stop and remove the login service
 ```
 
