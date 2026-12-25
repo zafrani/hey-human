@@ -378,6 +378,13 @@ struct SettingsView: View {
         return names
     }
 
+    /// Errors stay until the next save; "Saved." gives way to the unsaved notice.
+    private var statusText: String {
+        if model.messageIsError, let message = model.message { return message }
+        if model.isDirty { return "You have unsaved changes." }
+        return model.message ?? " "
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             GroupBox(label: Text("Sounds").font(.headline)) {
@@ -477,15 +484,12 @@ struct SettingsView: View {
                     .keyboardShortcut(.defaultAction)
                     .disabled(!model.isDirty)
             }
-            Text(model.message ?? (model.isDirty ? "You have unsaved changes." : " "))
+            Text(statusText)
                 .font(.system(size: 12))
                 .foregroundColor(model.messageIsError ? .red : .secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(20)
         .frame(width: 680)
-        .onChange(of: model.data) { _ in
-            if !model.messageIsError { model.message = nil }
-        }
     }
 }
