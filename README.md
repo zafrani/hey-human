@@ -1,6 +1,6 @@
-# macalarm
+# Hey Human
 
-Let your AI agents get your attention with sound. macalarm is a tiny server for
+"Hey, human!" — let your AI agents get your attention with sound. Hey Human is a tiny server for
 your Mac: an agent sends one HTTP request, and your Mac plays a chime or speaks a
 message aloud — "done", "something broke", "I need your answer".
 
@@ -16,7 +16,7 @@ message aloud — "done", "something broke", "I need your answer".
 Run this in Terminal on the Mac that should make the sounds:
 
 ```bash
-git clone https://github.com/zafrani/macalarm.git ~/macalarm && ~/macalarm/install.sh
+git clone https://github.com/zafrani/hey-human.git ~/hey-human && ~/hey-human/install.sh
 ```
 
 You should then be able to hear it:
@@ -40,13 +40,13 @@ Paste the block the installer printed into your agent's instructions — for exa
 `CLAUDE.md`, `AGENTS.md`, or a system prompt. To print it again later:
 
 ```bash
-~/macalarm/agent-instructions.sh          # for agents on other computers
-~/macalarm/agent-instructions.sh local    # for agents on the host Mac itself
+~/hey-human/agent-instructions.sh          # for agents on other computers
+~/hey-human/agent-instructions.sh local    # for agents on the host Mac itself
 ```
 
 It looks like this. If you copy it from here instead, replace `HOST` with the Mac's
 name (shown in System Settings → General → Sharing → Local hostname) and `TOKEN`
-with the `token` value in `~/macalarm/config.json`:
+with the `token` value in `~/hey-human/config.json`:
 
 ```markdown
 ## Alerting me with sound
@@ -54,18 +54,18 @@ with the `token` value in `~/macalarm/config.json`:
 You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
-    alert() {  # usage: alert <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
+    heyhuman() {  # usage: heyhuman <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
       curl -fsS -m 5 -G "http://HOST.local:7777/notify" -H "Authorization: Bearer TOKEN" \
         --data-urlencode "sound=$1" --data-urlencode "from=${2:-}" \
         --data-urlencode "message=${3:-}" --data-urlencode "details=${4:-}" \
         --data-urlencode "host=$(hostname -s)" --data-urlencode "dir=$PWD" >/dev/null || true
     }
 
-    alert done    "Claude Code: login refactor"                                # finished, chime only
-    alert done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
-    alert error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
-    alert input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
-    alert warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
+    heyhuman done    "Claude Code: login refactor"                                # finished, chime only
+    heyhuman done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
+    heyhuman error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
+    heyhuman input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
+    heyhuman warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
 
 The sounds are: done, error, input (I am blocked until you answer), warning.
 
@@ -122,7 +122,7 @@ Every macOS system sound also works by name: `basso`, `blow`, `bottle`, `frog`,
 
 ### Adding your own
 
-- Drop an audio file (aiff, wav, mp3, m4a, …) into `~/macalarm/sounds/`.
+- Drop an audio file (aiff, wav, mp3, m4a, …) into `~/hey-human/sounds/`.
   `sounds/fanfare.mp3` becomes the sound `fanfare`.
 - Or add a named entry under `"sounds"` in `config.json`, optionally with defaults:
 
@@ -192,9 +192,9 @@ Tailscale) and do not forward the port to the internet.
 ## Managing it
 
 ```bash
-tail -f ~/Library/Logs/macalarm.log        # see requests as they arrive
-cd ~/macalarm && git pull && ./install.sh  # update
-~/macalarm/uninstall.sh                    # stop and remove the login service
+tail -f ~/Library/Logs/heyhuman.log        # see requests as they arrive
+cd ~/hey-human && git pull && ./install.sh  # update
+~/hey-human/uninstall.sh                    # stop and remove the login service
 ```
 
 Re-run `./install.sh` if you move the folder.

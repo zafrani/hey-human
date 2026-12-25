@@ -1,7 +1,7 @@
-// macalarm menu bar app: a bell in the status bar with the list of recent
-// alerts. It only talks to the macalarm server on localhost.
-// Build: swiftc -O -parse-as-library MenuBar.swift -o build/macalarm-menubar
-// Run:   build/macalarm-menubar /path/to/config.json
+// Hey Human menu bar app: a bell in the status bar with the list of recent
+// alerts. It only talks to the Hey Human server on localhost.
+// Build: swiftc -O -parse-as-library MenuBar.swift -o build/heyhuman-menubar
+// Run:   build/heyhuman-menubar /path/to/config.json
 
 import AppKit
 import Combine
@@ -246,7 +246,7 @@ struct AlertList: View {
                 Divider()
             }
             if !store.online {
-                Label("Can\u{2019}t reach the macalarm server", systemImage: "wifi.slash")
+                Label("Can\u{2019}t reach the Hey Human server", systemImage: "wifi.slash")
                     .font(.system(size: 12))
                     .foregroundColor(.orange)
                     .padding(8)
@@ -320,7 +320,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // Green bell: sounds will play. Red crossed bell: paused, or the server is down.
         let silent = store.paused || !store.online
         let state = !store.online ? "server not running" : (store.paused ? "sounds paused" : "running")
-        let label = "macalarm, \(state)" + (unread > 0 ? ", \(unread) new alerts" : "")
+        let label = "Hey Human, \(state)" + (unread > 0 ? ", \(unread) new alerts" : "")
         let tint = NSImage.SymbolConfiguration(paletteColors: [silent ? .systemRed : .systemGreen])
         let image = NSImage(systemSymbolName: silent ? "bell.slash.fill" : "bell.fill",
                             accessibilityDescription: label)?.withSymbolConfiguration(tint)

@@ -28,18 +28,18 @@ cat <<EOF
 You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
-    alert() {  # usage: alert <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
+    heyhuman() {  # usage: heyhuman <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
       curl -fsS -m 5 -G "$URL/notify"$AUTH \\
         --data-urlencode "sound=\$1" --data-urlencode "from=\${2:-}" \\
         --data-urlencode "message=\${3:-}" --data-urlencode "details=\${4:-}" \\
         --data-urlencode "host=\$(hostname -s)" --data-urlencode "dir=\$PWD" >/dev/null || true
     }
 
-    alert done    "Claude Code: login refactor"                                # finished, chime only
-    alert done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
-    alert error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
-    alert input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
-    alert warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
+    heyhuman done    "Claude Code: login refactor"                                # finished, chime only
+    heyhuman done    "Claude Code: login refactor" "The refactor is finished"     # finished, spoken
+    heyhuman error   "Claude Code: login refactor" "The tests are failing" "3 of 41 fail in test_auth.py; the session cookie is never set"
+    heyhuman input   "Claude Code: login refactor" "I need you to pick a port"    # blocked until I answer
+    heyhuman warning "Claude Code: login refactor" "" "Done, but I skipped the flaky upload test"
 
 The sounds are: done, error, input (I am blocked until you answer), warning.
 

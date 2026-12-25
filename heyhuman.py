@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""macalarm - a tiny HTTP server that lets agents make this Mac play a sound
+"""Hey Human - a tiny HTTP server that lets agents make this Mac play a sound
 or speak a message. Standard library only; plays audio with afplay and say.
 
 Endpoints (GET or POST; parameters via query string, JSON body or form body):
@@ -178,7 +178,7 @@ def build_commands(cfg, sound_name, message, params):
 
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "macalarm/1.0"
+    server_version = "heyhuman/1.0"
 
     def log_message(self, fmt, *args):
         if self.path == "/history":
@@ -303,7 +303,7 @@ def main():
     threading.Thread(target=worker, daemon=True).start()
     server = ThreadingHTTPServer((cfg["host"], int(cfg["port"])), Handler)
     host = socket.gethostname()
-    print(f"macalarm listening on http://localhost:{cfg['port']} "
+    print(f"Hey Human listening on http://localhost:{cfg['port']} "
           f"and http://{host}:{cfg['port']}", flush=True)
     try:
         server.serve_forever()
