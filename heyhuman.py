@@ -207,7 +207,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(data, dict):
                     raise ValueError("JSON body must be an object")
                 params.update(data)
-            elif "form-urlencoded" in ctype:
+            elif "form-urlencoded" in ctype and "=" in raw:
                 params.update({k: v[-1] for k, v in parse_qs(raw).items()})
             else:
                 params.setdefault("message", raw.strip())  # plain text body = message
