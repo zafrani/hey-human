@@ -386,12 +386,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func showContextMenu() {
         popover.performClose(nil)
         let menu = NSMenu()
+        func add(_ title: String, _ action: Selector, enabled: Bool = true) {
+            let item = menu.addItem(withTitle: title, action: enabled ? action : nil, keyEquivalent: "")
+            item.target = self
+        }
+        menu.autoenablesItems = false
+        add(store.paused ? "Resume Sounds" : "Pause Sounds", #selector(menuTogglePaused))
+        add("Clear All Alerts", #selector(menuClear), enabled: !store.alerts.isEmpty)
+        menu.items.last?.isEnabled = !store.alerts.isEmpty
+        menu.addItem(.separator())
+        add("Send Test\u{2026}", #selector(menuTest))
+        add("Settings\u{2026}", #selector(menuSettings))
+        add("Setup Check\u{2026}", #selector(menuSetup))
+        menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Hey Human", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         // Attaching the menu only for this click keeps left click free for the list.
         statusItem.menu = menu
         statusItem.button?.performClick(nil)
         statusItem.menu = nil
     }
+
+    @objc private func menuTogglePaused() { store.togglePaused() }
+    @objc private func menuClear() { store.clear() }
+    @objc private func menuTest() { openTest() }
+    @objc private func menuSettings() { openSettings() }
+    @objc private func menuSetup() { openSetup() }
 
     private func togglePopover() {
         guard let button = statusItem.button else { return }
