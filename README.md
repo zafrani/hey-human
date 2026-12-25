@@ -13,6 +13,8 @@ message aloud — "done", "something broke", "I need your answer".
   computer and folder, and what it said — so you can catch up on what you missed.
 - No dependencies to install, starts automatically at login.
 
+<p align="center"><img src="assets/screenshot-alerts.png" alt="The Hey Human icon in the menu bar with a list of alerts from several agents" width="820"></p>
+
 ## 1. Set up the host Mac (copy and paste)
 
 Run this in Terminal on the Mac that should make the sounds:
@@ -121,13 +123,19 @@ looked carry a blue dot. Drag an alert sideways, or press its **×**, to remove
 just that one; **Clear**
 empties the list. Right-click the icon for a
 shortcut menu: pause or resume sounds, clear all alerts, **Send Test…**, **Settings…**,
-**Setup Check…** and **Quit Hey Human**. Quitting hides the icon until
+**Setup Check…** and **Quit Hey Human**.
+
+<p align="center"><img src="assets/screenshot-menu.png" alt="The right-click menu on the Hey Human icon" width="820"></p>
+
+ Quitting hides the icon until
 your next login — sounds keep working without it. The last 200 alerts are kept in
 `history.json`, which survives restarts.
 
 ## Settings
 
 Click the icon, then the gear, to open the settings window:
+
+<p align="center"><img src="assets/screenshot-settings.png" alt="The settings window" width="620"></p>
 
 - **Sounds** — every named sound an agent can ask for. Rename one, change the audio
   it plays (any system sound, or **Choose File…** for your own audio file), set its
@@ -151,6 +159,8 @@ Click the icon, then **Test**. The test window lets you fill in everything an ag
 can send — sound, who is calling, the spoken message, written details, host and
 folder, plus volume, repeat, voice and speaking rate — and press **Send Test**. It
 shows the server's reply, and the same request as a Terminal command you can copy.
+
+<p align="center"><img src="assets/screenshot-test.png" alt="The test window" width="560"></p>
 
 ## Permissions
 
