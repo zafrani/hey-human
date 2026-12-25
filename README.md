@@ -97,6 +97,12 @@ newest first:
   and the folder the agent was working in.
 - **When**, and an icon for the kind of alert.
 
+The bell is **green** while sounds are on. **Pause Sounds** silences the Mac — for
+a meeting, say — and turns the bell **red** with a slash through it. While paused,
+alerts make no sound and nothing is spoken, but they are still collected in the
+list, marked as having arrived silently. **Resume Sounds** turns sound back on. The
+pause survives restarts. (The bell is also red if the server is not running.)
+
 Opening the list marks everything as seen; alerts that arrived since you last
 looked carry a blue dot. **Clear** empties the list. **Quit** hides the bell until
 your next login — sounds keep working without it. The last 200 alerts are kept in
@@ -140,6 +146,7 @@ body, or a form body.
 | `/sounds`      | Lists sound names                                             |
 | `/history`     | Recent alerts, newest first                                   |
 | `/history/clear` | Empties the list (only from the host Mac)                   |
+| `/pause`, `/resume` | Silences or restores sound (only from the host Mac)      |
 | `/health`      | Liveness check, no token needed                               |
 
 | Parameter | Meaning                                                             |

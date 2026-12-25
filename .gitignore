@@ -1,6 +1,7 @@
 config.json
 history.json
 history.tmp
+paused
 build/
 sounds/*
 !sounds/.gitkeep

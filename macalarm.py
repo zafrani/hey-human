@@ -9,6 +9,8 @@ Endpoints (GET or POST; parameters via query string, JSON body or form body):
   /sounds          list available sound names
   /history         recent alerts, newest first (what the menu bar app shows)
   /history/clear   forget them (only from this Mac)
+  /pause, /resume  silence or restore sound (only from this Mac). While paused,
+                   alerts are still recorded in the history but make no noise.
   /health          liveness check
 
 Optional parameters: volume (0-2, 1 = normal), repeat (1-10), voice, rate (words/min).
@@ -43,6 +45,7 @@ MAX_MESSAGE = 1000
 MAX_QUEUE = 20
 MAX_HISTORY = 200
 HISTORY_PATH = HERE / "history.json"
+PAUSED_PATH = HERE / "paused"  # exists while sound is paused; survives restarts
 # Context fields an agent may send, with the longest value kept for each.
 CONTEXT_FIELDS = {"from": 100, "details": 2000, "host": 100, "dir": 300}
 PLAY_TIMEOUT = 120  # seconds, per sound or spoken message
@@ -245,13 +248,19 @@ class Handler(BaseHTTPRequestHandler):
             })
 
         if route == "history" and len(parts) == 1:
-            return self.reply(200, {"ok": True, "alerts": read_history()})
-        if route == "history" and parts[1:] == ["clear"]:
+            return self.reply(200, {"ok": True, "paused": PAUSED_PATH.exists(),
+                                    "alerts": read_history()})
+        if route in ("pause", "resume") or parts == ["history", "clear"]:
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self.reply(403, {"ok": False, "error": "only from the host Mac"})
-            with history_lock:
-                write_history([])
-            return self.reply(200, {"ok": True})
+            if route == "pause":
+                PAUSED_PATH.touch()
+            elif route == "resume":
+                PAUSED_PATH.unlink(missing_ok=True)
+            else:
+                with history_lock:
+                    write_history([])
+            return self.reply(200, {"ok": True, "paused": PAUSED_PATH.exists()})
 
         message = str(params.get("message") or params.get("text") or "")
         if route == "notify":
@@ -270,17 +279,21 @@ class Handler(BaseHTTPRequestHandler):
         commands, error = build_commands(cfg, str(sound or ""), message, params)
         if error:
             return self.reply(400, {"ok": False, "error": error})
-        try:
-            jobs.put_nowait(commands)
-        except queue.Full:
-            return self.reply(429, {"ok": False, "error": "too many alerts queued"})
+        paused = PAUSED_PATH.exists()
+        if not paused:
+            try:
+                jobs.put_nowait(commands)
+            except queue.Full:
+                return self.reply(429, {"ok": False, "error": "too many alerts queued"})
         entry = {"sound": str(sound or ""), "message": message[:MAX_MESSAGE],
+                 "silenced": paused,
                  "ip": self.client_address[0],
                  "client": self.headers.get("User-Agent", "")[:100]}
         for field, limit in CONTEXT_FIELDS.items():
             entry[field] = str(params.get(field) or "")[:limit]
         record_alert(entry)
-        self.reply(202, {"ok": True, "sound": sound or None, "spoken": bool(message)})
+        self.reply(202, {"ok": True, "sound": sound or None,
+                         "spoken": bool(message) and not paused, "paused": paused})
 
     do_GET = do_POST = handle_request
 

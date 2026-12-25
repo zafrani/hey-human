@@ -18,15 +18,19 @@ struct AlertEntry: Codable, Identifiable, Equatable {
     var dir: String?
     var ip: String?
     var client: String?
+    var silenced: Bool?
 }
 
 struct HistoryResponse: Codable {
     let alerts: [AlertEntry]
+    var paused: Bool?
 }
 
 final class Store: ObservableObject {
     @Published var alerts: [AlertEntry] = []
     @Published var online = true
+    /// While paused the server records alerts but plays nothing.
+    @Published var paused = false
     /// Alerts with an id above this have not been seen in the list yet.
     @Published var lastSeen = UserDefaults.standard.integer(forKey: "lastSeen")
     /// Alerts above this get a "new" dot while the list is open.
@@ -63,17 +67,29 @@ final class Store: ObservableObject {
                 if let alerts = decoded?.alerts, alerts != self.alerts {
                     self.alerts = alerts
                 }
+                if let paused = decoded?.paused, paused != self.paused {
+                    self.paused = paused
+                }
             }
         }.resume()
     }
 
-    func clear() {
-        var request = URLRequest(url: url("/history/clear"))
+    private func post(_ path: String) {
+        var request = URLRequest(url: url(path))
         request.httpMethod = "POST"
         session.dataTask(with: request) { _, _, _ in
             DispatchQueue.main.async { self.refresh() }
         }.resume()
+    }
+
+    func clear() {
+        post("/history/clear")
         alerts = []
+    }
+
+    func togglePaused() {
+        post(paused ? "/resume" : "/pause")
+        paused.toggle()
     }
 
     func listOpened() {
@@ -182,6 +198,11 @@ struct AlertRow: View {
                         .font(.system(size: 12))
                         .foregroundColor(.secondary)
                 }
+                if alert.silenced == true {
+                    Label("Arrived while paused \u{2014} no sound was played", systemImage: "speaker.slash")
+                        .font(.system(size: 11))
+                        .foregroundColor(.red)
+                }
                 ForEach(origin, id: \.text) { item in
                     Label(item.text, systemImage: item.symbol)
                         .font(.system(size: 11))
@@ -209,6 +230,7 @@ struct AlertList: View {
                     Text("\(store.alerts.count)").foregroundColor(.secondary)
                 }
                 Spacer()
+                Button(store.paused ? "Resume Sounds" : "Pause Sounds") { store.togglePaused() }
                 Button("Clear") { store.clear() }
                     .disabled(store.alerts.isEmpty)
                 Button("Quit") { NSApp.terminate(nil) }
@@ -216,6 +238,13 @@ struct AlertList: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             Divider()
+            if store.paused {
+                Label("Sounds are paused. Alerts are still collected here.", systemImage: "speaker.slash.fill")
+                    .font(.system(size: 12))
+                    .foregroundColor(.red)
+                    .padding(8)
+                Divider()
+            }
             if !store.online {
                 Label("Can\u{2019}t reach the macalarm server", systemImage: "wifi.slash")
                     .font(.system(size: 12))
@@ -266,7 +295,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         statusItem.button?.action = #selector(togglePopover)
         statusItem.button?.imagePosition = .imageLeading
 
-        store.$alerts.combineLatest(store.$lastSeen)
+        store.$alerts.combineLatest(store.$lastSeen, store.$paused, store.$online)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.updateIcon() }
             .store(in: &subscriptions)
@@ -288,9 +317,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private func updateIcon() {
         guard let button = statusItem.button else { return }
         let unread = store.unread
-        let name = unread > 0 ? "bell.badge.fill" : "bell"
-        let label = unread > 0 ? "macalarm, \(unread) new alerts" : "macalarm"
-        button.image = NSImage(systemSymbolName: name, accessibilityDescription: label)
+        // Green bell: sounds will play. Red crossed bell: paused, or the server is down.
+        let silent = store.paused || !store.online
+        let state = !store.online ? "server not running" : (store.paused ? "sounds paused" : "running")
+        let label = "macalarm, \(state)" + (unread > 0 ? ", \(unread) new alerts" : "")
+        let tint = NSImage.SymbolConfiguration(paletteColors: [silent ? .systemRed : .systemGreen])
+        let image = NSImage(systemSymbolName: silent ? "bell.slash.fill" : "bell.fill",
+                            accessibilityDescription: label)?.withSymbolConfiguration(tint)
+        image?.isTemplate = false
+        button.image = image
         button.title = unread > 0 ? "\(unread)" : ""
     }
 
