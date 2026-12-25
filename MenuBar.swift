@@ -154,6 +154,9 @@ struct AlertRow: View {
     let alert: AlertEntry
     let isNew: Bool
     let remove: () -> Void
+    /// How far the row has been dragged sideways.
+    @State private var dragOffset: CGFloat = 0
+    private let dismissDistance: CGFloat = 110
 
     private var isLocal: Bool { alert.ip == "127.0.0.1" || alert.ip == "::1" }
 
@@ -233,6 +236,28 @@ struct AlertRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .contentShape(Rectangle())
+        .offset(x: dragOffset)
+        .opacity(1 - min(abs(dragOffset) / (dismissDistance * 2), 0.75))
+        // Drag a row left or right to dismiss it; let go early and it springs back.
+        .highPriorityGesture(
+            DragGesture(minimumDistance: 15)
+                .onChanged { drag in
+                    if abs(drag.translation.width) > abs(drag.translation.height) {
+                        dragOffset = drag.translation.width
+                    }
+                }
+                .onEnded { _ in
+                    if abs(dragOffset) > dismissDistance {
+                        withAnimation(.easeOut(duration: 0.18)) {
+                            dragOffset = dragOffset > 0 ? 600 : -600
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { remove() }
+                    } else {
+                        withAnimation(.spring()) { dragOffset = 0 }
+                    }
+                }
+        )
     }
 }
 

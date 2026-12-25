@@ -110,7 +110,8 @@ the list, marked as having arrived silently. The button becomes a **play** butto
 red if the server is not running.)
 
 Opening the list marks everything as seen; alerts that arrived since you last
-looked carry a blue dot. The **×** on an alert removes just that one; **Clear**
+looked carry a blue dot. Drag an alert sideways, or press its **×**, to remove
+just that one; **Clear**
 empties the list. Right-click the icon for a
 shortcut menu: pause or resume sounds, clear all alerts, **Send Test…**, **Settings…**,
 **Setup Check…** and **Quit Hey Human**. Quitting hides the icon until
