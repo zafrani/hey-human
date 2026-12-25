@@ -1,6 +1,6 @@
 // Hey Human menu bar app: a bell in the status bar with the list of recent
 // alerts. It only talks to the Hey Human server on localhost.
-// Build: swiftc -O -parse-as-library MenuBar.swift -o build/heyhuman-menubar
+// Build: swiftc -O -parse-as-library MenuBar.swift Settings.swift -o build/heyhuman-menubar
 // Run:   build/heyhuman-menubar /path/to/config.json
 
 import AppKit
@@ -87,6 +87,11 @@ final class Store: ObservableObject {
         alerts = []
     }
 
+    func remove(_ alert: AlertEntry) {
+        post("/history/delete?id=\(alert.id)")
+        alerts.removeAll { $0.id == alert.id }
+    }
+
     func togglePaused() {
         post(paused ? "/resume" : "/pause")
         paused.toggle()
@@ -143,6 +148,7 @@ func present(_ text: String?) -> String? {
 struct AlertRow: View {
     let alert: AlertEntry
     let isNew: Bool
+    let remove: () -> Void
 
     private var isLocal: Bool { alert.ip == "127.0.0.1" || alert.ip == "::1" }
 
@@ -183,6 +189,12 @@ struct AlertRow: View {
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
                         .fixedSize()
+                    Button(action: remove) {
+                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Remove this alert")
+                    .accessibilityLabel("Remove this alert")
                 }
                 if let message = present(alert.message) {
                     Text(message).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
@@ -221,6 +233,7 @@ struct AlertRow: View {
 
 struct AlertList: View {
     @ObservedObject var store: Store
+    var openSettings: () -> Void = {}
 
     var body: some View {
         VStack(spacing: 0) {
@@ -233,6 +246,9 @@ struct AlertList: View {
                 Button(store.paused ? "Resume Sounds" : "Pause Sounds") { store.togglePaused() }
                 Button("Clear") { store.clear() }
                     .disabled(store.alerts.isEmpty)
+                Button(action: openSettings) { Image(systemName: "gearshape") }
+                    .help("Settings")
+                    .accessibilityLabel("Settings")
                 Button("Quit") { NSApp.terminate(nil) }
             }
             .padding(.horizontal, 14)
@@ -262,7 +278,7 @@ struct AlertList: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         ForEach(store.alerts) { alert in
-                            AlertRow(alert: alert, isNew: alert.id > store.newAbove)
+                            AlertRow(alert: alert, isNew: alert.id > store.newAbove) { store.remove(alert) }
                             Divider()
                         }
                     }
@@ -281,6 +297,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let popover = NSPopover()
     private var subscriptions = Set<AnyCancellable>()
     private var timer: Timer?
+    private var settingsWindow: NSWindow?
+    private var settingsModel: SettingsModel?
 
     init(store: Store) {
         self.store = store
@@ -289,7 +307,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         popover.behavior = .transient
         popover.delegate = self
-        popover.contentViewController = NSHostingController(rootView: AlertList(store: store))
+        popover.contentViewController = NSHostingController(
+            rootView: AlertList(store: store) { [weak self] in self?.openSettings() })
+        installMenu()
 
         statusItem.button?.target = self
         statusItem.button?.action = #selector(togglePopover)
@@ -338,6 +358,41 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
             NSApp.activate(ignoringOtherApps: true)
         }
+    }
+
+    private func openSettings() {
+        popover.performClose(nil)
+        if settingsWindow == nil {
+            let model = SettingsModel(configPath: store.configPath)
+            let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
+            window.title = "Hey Human Settings"
+            window.styleMask = [.titled, .closable, .miniaturizable]
+            window.isReleasedWhenClosed = false
+            window.center()
+            settingsWindow = window
+            settingsModel = model
+        } else if settingsModel?.isDirty == false {
+            settingsModel?.load()  // pick up edits made to config.json by hand
+        }
+        NSApp.activate(ignoringOtherApps: true)
+        settingsWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    /// A menu bar app has no visible menus, but text fields still need an Edit
+    /// menu for copy and paste shortcuts to work.
+    private func installMenu() {
+        let edit = NSMenu(title: "Edit")
+        edit.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        edit.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(withTitle: "Close Window", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
+        let item = NSMenuItem()
+        item.submenu = edit
+        let menu = NSMenu()
+        menu.addItem(item)
+        NSApp.mainMenu = menu
     }
 
     func popoverDidClose(_ notification: Notification) {

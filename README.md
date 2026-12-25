@@ -104,9 +104,30 @@ list, marked as having arrived silently. **Resume Sounds** turns sound back on. 
 pause survives restarts. (The bell is also red if the server is not running.)
 
 Opening the list marks everything as seen; alerts that arrived since you last
-looked carry a blue dot. **Clear** empties the list. **Quit** hides the bell until
+looked carry a blue dot. The **×** on an alert removes just that one; **Clear**
+empties the list. **Quit** hides the bell until
 your next login — sounds keep working without it. The last 200 alerts are kept in
 `history.json`, which survives restarts.
+
+## Settings
+
+Click the bell, then the gear, to open the settings window:
+
+- **Sounds** — every named sound an agent can ask for. Rename one, change the audio
+  it plays (any system sound, or **Choose File…** for your own audio file), set its
+  volume and how many times it repeats, and press ▶ to hear it. **Add Sound**
+  creates a new name agents can use straight away, as in `/play/deploy-failed`.
+  You also choose which sound plays when an agent names none.
+- **Voice** — which voice reads messages aloud, with a **Test** button.
+- **Connection** — the port, whether other computers may connect, and the token
+  they must send (copy it, or make a new one).
+- **Copy Agent Instructions** — puts the ready-to-paste block for your agent on
+  the clipboard.
+
+Changes apply when you press **Save**. Sound and voice changes work immediately;
+changing the port, token or outside access restarts the server if needed, and
+agents then need fresh instructions. Everything is stored in `config.json`, which
+you can also edit by hand.
 
 ## Sounds
 
@@ -146,6 +167,7 @@ body, or a form body.
 | `/sounds`      | Lists sound names                                             |
 | `/history`     | Recent alerts, newest first                                   |
 | `/history/clear` | Empties the list (only from the host Mac)                   |
+| `/history/delete` | Removes one alert, `id=<alert id>` (only from the host Mac) |
 | `/pause`, `/resume` | Silences or restores sound (only from the host Mac)      |
 | `/health`      | Liveness check, no token needed                               |
 

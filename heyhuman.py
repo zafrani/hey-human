@@ -9,6 +9,7 @@ Endpoints (GET or POST; parameters via query string, JSON body or form body):
   /sounds          list available sound names
   /history         recent alerts, newest first (what the menu bar app shows)
   /history/clear   forget them (only from this Mac)
+  /history/delete  forget one: id=<alert id> (only from this Mac)
   /pause, /resume  silence or restore sound (only from this Mac). While paused,
                    alerts are still recorded in the history but make no noise.
   /health          liveness check
@@ -250,13 +251,17 @@ class Handler(BaseHTTPRequestHandler):
         if route == "history" and len(parts) == 1:
             return self.reply(200, {"ok": True, "paused": PAUSED_PATH.exists(),
                                     "alerts": read_history()})
-        if route in ("pause", "resume") or parts == ["history", "clear"]:
+        if route in ("pause", "resume") or parts in (["history", "clear"], ["history", "delete"]):
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self.reply(403, {"ok": False, "error": "only from the host Mac"})
             if route == "pause":
                 PAUSED_PATH.touch()
             elif route == "resume":
                 PAUSED_PATH.unlink(missing_ok=True)
+            elif parts[1] == "delete":
+                with history_lock:
+                    write_history([a for a in read_history()
+                                   if str(a.get("id")) != str(params.get("id"))])
             else:
                 with history_lock:
                     write_history([])

@@ -46,7 +46,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 echo "Building the menu bar app..."
-if swiftc -O -parse-as-library "$DIR/MenuBar.swift" -o "$DIR/build/heyhuman-menubar"; then
+if swiftc -O -parse-as-library "$DIR/MenuBar.swift" "$DIR/Settings.swift" -o "$DIR/build/heyhuman-menubar"; then
   # Restart after a crash, but stay closed if you choose Quit (until next login).
   write_agent "$MENUBAR" "<dict><key>SuccessfulExit</key><false/></dict>" \
     "$DIR/build/heyhuman-menubar" "$DIR/config.json"
