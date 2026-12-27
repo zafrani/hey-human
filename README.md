@@ -44,6 +44,7 @@ Missed one? Click the speech bubble in the menu bar. Try it yourself: `curl loca
 | 📋 **A list of what you missed** | Who called, from which computer and folder, what they said, and when. |
 | ⏸️ **Pause for meetings** | Silence everything with one click. Alerts are still collected. |
 | 🌐 **Any agent, any computer** | Works from this Mac or others on your network, with a token. |
+| 📱 **On your phone too** | Optional Android app gets every alert as a push notification, wherever you are. |
 | 🪶 **Nothing to maintain** | No dependencies. Starts at login. One command to update. |
 
 ## 🚀 Install
@@ -169,6 +170,7 @@ Click the icon, then the gear.
 | **Sounds** | Each named sound: its audio (system sound or your own file), volume and repeats. ▶ previews it. **Add Sound** creates a new name agents can call. |
 | **Voice** | Which voice reads messages aloud. |
 | **Connection** | The port, whether other computers may connect, and the token they must send. |
+| **Phone Alerts** | Turns on push to the phone app and shows its pairing code. |
 | **Copy Agent Instructions** | Puts the ready-to-paste block on your clipboard. |
 
 Press **Save** to apply. If you change the port, token or outside access, give your agents fresh instructions.
@@ -178,6 +180,47 @@ Press **Save** to apply. If you change the port, token or outside access, give y
 Click the icon, then **Test**. Fill in anything an agent can send, press **Send Test**, and see the server's reply plus the same request as a Terminal command.
 
 <p align="center"><img src="assets/screenshot-test.png" alt="The test window" width="560"></p>
+
+## 📱 Phone app
+
+Get every alert as a push notification on your phone, even when the app is closed
+and you are away from your Mac. The app also keeps a list of alerts you can swipe away.
+
+**Android works today. iPhone is not set up yet** (it needs a paid Apple Developer account).
+
+It uses Google's free Firebase service to deliver notifications, through a project
+that belongs to you. One-time setup, about ten minutes:
+
+| Step | What to do |
+|---|---|
+| **1. Create a Firebase project** | At [console.firebase.google.com](https://console.firebase.google.com), choose **Add project**. Any name; Analytics can be off. |
+| **2. Add the Android app** | In the project, choose **Add app → Android**. Package name: `com.heyhuman.hey_human`. Download `google-services.json` and put it in `mobile/android/app/`. |
+| **3. Give your Mac the key** | In Firebase, open **Project settings → Service accounts → Generate new private key**. Then on your Mac: Hey Human icon → gear → **Phone Alerts → Choose Key File…** and pick the downloaded file. |
+| **4. Install the app** | Connect your phone by USB with USB debugging on, then run the command below. |
+| **5. Pair** | Open the app, tap **Enter Pairing Code**, and type the code shown under **Phone Alerts** on your Mac. Allow notifications when asked. |
+| **6. Test** | Press **Send Test Push** on your Mac. |
+
+```bash
+cd ~/hey-human/mobile && flutter build apk --release && flutter install --release
+```
+
+You need [Flutter](https://docs.flutter.dev/get-started/install) to build it. No cable? Copy
+`mobile/build/app/outputs/flutter-apk/app-release.apk` to the phone and open it.
+
+<details>
+<summary>How it works, and what leaves your Mac</summary>
+
+- Every alert your Mac receives is also sent to a private Firebase topic. The phone
+  subscribes to that topic, so it never needs a network route to your Mac.
+- The pairing code is the topic's name. Anyone with the code **and** a copy of your
+  app build could read your alerts, so treat it like a password.
+- Alert text (who called, the message and details) passes through Google's servers
+  on its way to the phone. If that is not acceptable, leave Phone Alerts off.
+- The service account key stays on your Mac in `firebase-service-account.json`. It is
+  never committed. **Remove Key** in Settings turns phone alerts off.
+- Alerts that arrive while sounds are paused on the Mac are still sent to the phone.
+
+</details>
 
 ## 🎵 Sounds
 
@@ -246,6 +289,7 @@ All endpoints accept GET or POST. Parameters can go in the query string, a JSON 
 | `/history/clear` | Empties the list (only from the host Mac) |
 | `/history/delete` | Removes one alert, `id=<alert id>` (only from the host Mac) |
 | `/pause`, `/resume` | Silences or restores sound (only from the host Mac) |
+| `/push`, `/push/test` | Phone push status, and a test push (only from the host Mac) |
 | `/health` | Liveness check, no token needed |
 
 | Parameter | Meaning |

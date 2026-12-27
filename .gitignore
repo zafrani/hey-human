@@ -7,3 +7,7 @@ sounds/*
 !sounds/.gitkeep
 __pycache__/
 .DS_Store
+firebase-service-account.json
+google-services.json
+GoogleService-Info.plist
+*.tmp

@@ -38,6 +38,7 @@ final class SettingsModel: ObservableObject {
     @Published private(set) var systemChoices: [FileChoice] = []
     @Published private(set) var customChoices: [FileChoice] = []
     @Published private(set) var voices: [String] = []
+    @Published private(set) var push = PushStatus()
 
     let configPath: String
     private let folder: URL
@@ -90,6 +91,7 @@ final class SettingsModel: ObservableObject {
         saved = loaded
         message = nil
         loadFileChoices()
+        loadPush()
     }
 
     private func audioFiles(in directory: URL) -> [URL] {
@@ -224,6 +226,80 @@ final class SettingsModel: ObservableObject {
         }
         copy(text)
         show("Agent instructions copied. Paste them into your agent\u{2019}s instructions.")
+    }
+
+    // MARK: Phone alerts
+
+    struct PushStatus: Codable {
+        var configured = false
+        var project = ""
+        var pairing_code = ""
+        var last_error = ""
+        var error: String?
+    }
+
+    private func callPush(_ path: String, post: Bool, then: @escaping (PushStatus?) -> Void) {
+        var request = URLRequest(url: serverURL(configPath: configPath, path: path))
+        request.httpMethod = post ? "POST" : "GET"
+        request.timeoutInterval = 25
+        URLSession.shared.dataTask(with: request) { data, _, _ in
+            let status = data.flatMap { try? JSONDecoder().decode(PushStatus.self, from: $0) }
+            DispatchQueue.main.async { then(status) }
+        }.resume()
+    }
+
+    func loadPush() {
+        callPush("/push", post: false) { status in
+            if let status = status { self.push = status }
+        }
+    }
+
+    /// Takes the service account key downloaded from Firebase and keeps a
+    /// private copy next to the server, which is all it needs to send pushes.
+    func choosePushKey() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.json]
+        panel.allowsMultipleSelection = false
+        panel.message = "Choose the service account key (.json) you downloaded from Firebase."
+        guard panel.runModal() == .OK, let source = panel.url else { return }
+        guard let bytes = try? Data(contentsOf: source),
+              let json = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              json["private_key"] is String, json["client_email"] is String, json["project_id"] is String else {
+            return show("That file is not a Firebase service account key. Download it from Firebase \u{2192} Project settings \u{2192} Service accounts.", isError: true)
+        }
+        let target = folder.appendingPathComponent("firebase-service-account.json")
+        do {
+            try bytes.write(to: target, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: target.path)
+        } catch {
+            return show("Couldn\u{2019}t save the key: \(error.localizedDescription)", isError: true)
+        }
+        show("Key saved. Phone alerts are on.")
+        loadPush()
+    }
+
+    func removePushKey() {
+        try? FileManager.default.removeItem(at: folder.appendingPathComponent("firebase-service-account.json"))
+        show("Key removed. Phone alerts are off.")
+        loadPush()
+    }
+
+    func sendTestPush() {
+        show("Sending a test push\u{2026}")
+        callPush("/push/test", post: true) { status in
+            if let problem = status?.error {
+                self.show("The test push failed: \(problem)", isError: true)
+            } else if status == nil {
+                self.show("Couldn\u{2019}t reach the Hey Human server.", isError: true)
+            } else {
+                self.show("Test push sent. It should reach paired phones within a few seconds.")
+            }
+        }
+    }
+
+    func copyPairingCode() {
+        copy(push.pairing_code)
+        show("Pairing code copied.")
     }
 
     // MARK: Saving
@@ -471,6 +547,42 @@ struct SettingsView: View {
                     Text("Other computers must send this token. Agents on this Mac never need it.")
                         .font(.system(size: 11))
                         .foregroundColor(.secondary)
+                }
+                .padding(6)
+            }
+
+            GroupBox(label: Text("Phone Alerts").font(.headline)) {
+                VStack(alignment: .leading, spacing: 10) {
+                    if model.push.configured {
+                        HStack {
+                            Text("Pairing code:")
+                            Text(model.push.pairing_code)
+                                .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                                .textSelection(.enabled)
+                            Button("Copy") { model.copyPairingCode() }
+                            Spacer()
+                            Button("Send Test Push") { model.sendTestPush() }
+                            Button("Remove Key") { model.removePushKey() }
+                        }
+                        Text("Enter this code in the Hey Human app on your phone. Alerts are sent through your Firebase project \u{201C}\(model.push.project)\u{201D}.")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                        if !model.push.last_error.isEmpty {
+                            Text("Last push failed: \(model.push.last_error)")
+                                .font(.system(size: 11))
+                                .foregroundColor(.red)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    } else {
+                        HStack {
+                            Text("Off. To get alerts on your phone, add a Firebase service account key.")
+                            Spacer()
+                            Button("Choose Key File\u{2026}") { model.choosePushKey() }
+                        }
+                        Text("The README\u{2019}s \u{201C}Phone app\u{201D} section walks through creating the free Firebase project and downloading the key.")
+                            .font(.system(size: 11))
+                            .foregroundColor(.secondary)
+                    }
                 }
                 .padding(6)
             }

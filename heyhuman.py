@@ -12,6 +12,8 @@ Endpoints (GET or POST; parameters via query string, JSON body or form body):
   /history/delete  forget one: id=<alert id> (only from this Mac)
   /pause, /resume  silence or restore sound (only from this Mac). While paused,
                    alerts are still recorded in the history but make no noise.
+  /push            phone push status and pairing code (only from this Mac)
+  /push/test       send a test push to paired phones (only from this Mac)
   /health          liveness check
 
 Optional parameters: volume (0-2, 1 = normal), repeat (1-10), voice, rate (words/min).
@@ -34,6 +36,8 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
+
+import push
 
 HERE = Path(__file__).resolve().parent
 CONFIG_PATH = HERE / "config.json"
@@ -267,6 +271,18 @@ class Handler(BaseHTTPRequestHandler):
                     write_history([])
             return self.reply(200, {"ok": True, "paused": PAUSED_PATH.exists()})
 
+        if route == "push":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self.reply(403, {"ok": False, "error": "only from the host Mac"})
+            if parts[1:] == ["test"]:
+                try:
+                    push.send({"id": int(time.time() * 1000), "time": time.time(), "sound": "done",
+                               "from": "Hey Human", "message": "Test push from your Mac",
+                               "details": "If you can read this on your phone, push is working."})
+                except Exception as exc:
+                    return self.reply(502, {"ok": False, "error": str(exc)})
+            return self.reply(200, dict(push.describe(), ok=True))
+
         message = str(params.get("message") or params.get("text") or "")
         if route == "notify":
             sound = params.get("sound")
@@ -297,6 +313,7 @@ class Handler(BaseHTTPRequestHandler):
         for field, limit in CONTEXT_FIELDS.items():
             entry[field] = str(params.get(field) or "")[:limit]
         record_alert(entry)
+        push.send_in_background(entry)
         self.reply(202, {"ok": True, "sound": sound or None,
                          "spoken": bool(message) and not paused, "paused": paused})
 
