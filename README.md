@@ -90,6 +90,8 @@ Lost it? Print it again, or use **Copy Agent Instructions** in Settings:
 
 If you copy it from here, replace `HOST` with the Mac's name (System Settings → General → Sharing → Local hostname) and `TOKEN` with the `token` value in `~/hey-human/config.json`.
 
+The printed version lists every address your Mac can be reached at (its Tailscale address if you use Tailscale, its `.local` name, and its current network address), and the agent uses the first one that answers. Add more after `HOST.local`, separated by spaces.
+
 ```markdown
 ## Alerting me with sound
 
@@ -97,10 +99,14 @@ You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
     heyhuman() {  # usage: heyhuman <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
-      curl -fsS -m 5 -G "http://HOST.local:7777/notify" -H "Authorization: Bearer TOKEN" \
-        --data-urlencode "sound=$1" --data-urlencode "from=${2:-}" \
-        --data-urlencode "message=${3:-}" --data-urlencode "details=${4:-}" \
-        --data-urlencode "host=$(hostname -s)" --data-urlencode "dir=$PWD" >/dev/null || true
+      local h
+      for h in HOST.local; do  # my Mac's addresses; the first one that answers wins
+        curl -fsS --connect-timeout 2 -m 5 -G "http://$h:7777/notify" -H "Authorization: Bearer TOKEN" \
+          --data-urlencode "sound=$1" --data-urlencode "from=${2:-}" \
+          --data-urlencode "message=${3:-}" --data-urlencode "details=${4:-}" \
+          --data-urlencode "host=$(hostname -s)" --data-urlencode "dir=$PWD" >/dev/null 2>&1 && return 0
+      done
+      return 0
     }
 
     heyhuman done    "Claude Code: login refactor"                                # finished, chime only
@@ -124,7 +130,7 @@ Rules:
 - If the alert fails (I may be offline), ignore it and carry on.
 ```
 
-For an agent on the host Mac itself, use `http://localhost:7777/notify` and leave out the `-H "Authorization: ..."` part. Local requests need no token.
+For an agent on the host Mac itself, use `localhost` as the only address and leave out the `-H "Authorization: ..."` part. Local requests need no token.
 
 </details>
 
@@ -198,6 +204,15 @@ You can also add a named entry under `"sounds"` in `config.json`, optionally wit
 `curl localhost:7777/sounds` lists every available name.
 
 </details>
+
+## 🛰️ Agents on another computer can't reach it?
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The name `Something.local` will not resolve | `.local` names do not cross routers, and some agent shells cannot look them up at all | Use the printed instructions: they also try the Mac's network address |
+| Works at home, fails elsewhere | The two computers are on different networks | Put both on [Tailscale](https://tailscale.com); its address works from anywhere and is tried first |
+| Stopped working after the Mac moved or restarted | The Mac's network address changed | Copy fresh agent instructions from Settings |
+| Connection refused | Outside access is off, or the firewall is blocking Python | Run **Setup Check** |
 
 ## 🔐 Permissions
 

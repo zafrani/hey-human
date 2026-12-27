@@ -14,11 +14,26 @@ read_config() {
 }
 PORT="$(read_config port)"
 
+# The addresses an agent should try, most dependable first. One name is not
+# enough: ".local" names do not cross routers and some shells cannot resolve
+# them at all, and a plain network address changes when the Mac moves.
 if [ "${1:-}" = "local" ]; then
-  URL="http://localhost:$PORT"
+  HOSTS="localhost"
   AUTH=""
 else
-  URL="http://$(scutil --get LocalHostName).local:$PORT"
+  HOSTS=""
+  # Tailscale, if this Mac uses it: the same address on every network.
+  for TS in "$(command -v tailscale || true)" /Applications/Tailscale.app/Contents/MacOS/Tailscale; do
+    if [ -n "$TS" ] && [ -x "$TS" ]; then
+      HOSTS="$("$TS" ip -4 2>/dev/null | head -1 || true)"
+      break
+    fi
+  done
+  HOSTS="$HOSTS $(scutil --get LocalHostName).local"
+  # This Mac's address on its current network.
+  IFACE="$(route -n get default 2>/dev/null | awk '/interface:/{print $2}')"
+  [ -n "$IFACE" ] && HOSTS="$HOSTS $(ipconfig getifaddr "$IFACE" 2>/dev/null || true)"
+  HOSTS="$(echo $HOSTS)"  # tidy the spacing
   AUTH=" -H \"Authorization: Bearer $(read_config token)\""
 fi
 
@@ -29,10 +44,14 @@ You can make my Mac play a sound or speak to me. Do this whenever you finish a
 task, hit a problem you cannot solve, or need my input before continuing.
 
     heyhuman() {  # usage: heyhuman <sound> "<who you are: task>" ["message to speak aloud"] ["details"]
-      curl -fsS -m 5 -G "$URL/notify"$AUTH \\
-        --data-urlencode "sound=\$1" --data-urlencode "from=\${2:-}" \\
-        --data-urlencode "message=\${3:-}" --data-urlencode "details=\${4:-}" \\
-        --data-urlencode "host=\$(hostname -s)" --data-urlencode "dir=\$PWD" >/dev/null || true
+      local h
+      for h in $HOSTS; do  # my Mac's addresses; the first one that answers wins
+        curl -fsS --connect-timeout 2 -m 5 -G "http://\$h:$PORT/notify"$AUTH \\
+          --data-urlencode "sound=\$1" --data-urlencode "from=\${2:-}" \\
+          --data-urlencode "message=\${3:-}" --data-urlencode "details=\${4:-}" \\
+          --data-urlencode "host=\$(hostname -s)" --data-urlencode "dir=\$PWD" >/dev/null 2>&1 && return 0
+      done
+      return 0
     }
 
     heyhuman done    "Claude Code: login refactor"                                # finished, chime only
